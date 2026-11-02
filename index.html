@@ -1157,9 +1157,10 @@ const SPLASH = (() => {
    ============================================================ */
 
 // ---------- Version (à incrémenter à chaque modification de l'app) ----------
-const APP_VERSION = '1.43.0';
+const APP_VERSION = '1.43.1';
 const APP_AUTHOR = 'Galaad Poivey';
 const CHANGELOG = [
+  ['1.43.1', '02/11/2026', 'Tableau de bord : « À traiter » retiré. Les lignes VL06O sans fiche article (non comptées) sont signalées dans le bandeau d’état des données.'],
   ['1.43.0', '02/11/2026', 'Date d’une livraison = date de chargement de la VL06O dès qu’elle y figure (l’affrètement initial ne sert plus que pour les livraisons déjà parties) ; une heure LIKP d’une autre date est ignorée. Tableau de bord : les cartes Aujourd’hui / Prochain jour / Ensuite passent avant « À traiter ».'],
   ['1.42.2', '19/10/2026', 'Picking affiché en colis : jauge de la vue jour, carte du jour du tableau de bord et détail Picking donnent d’abord les colis à faire, les heures en détail (la couleur de la jauge reste la charge face à la capacité des préparateurs).'],
   ['1.42.1', '19/10/2026', 'Correction du fait / à faire : un poste est fait seulement si son activité WM est à C. Le statut global de prélèvement (même valeur pour toute la livraison) pouvait être à C alors que des postes restaient en B : ces livraisons étaient annoncées prêtes à tort (ex. 472664431). Une livraison est terminée quand tous ses postes sont faits.'],
@@ -2008,22 +2009,9 @@ function dzData() {
   if (!vl[1]) { cls = 'none'; msg = '<b>Aucune VL06O</b> — les verdicts de préparation sont indisponibles.'; }
   else if (old) { cls = 'old'; msg = `<b>VL06O ${agoLbl(vl[1])}</b> (${esc(fdt(vl[1]))}) — les verdicts ci-dessous sont <b>à confirmer</b> : actualisez avant de décider.`; }
   else { cls = 'ok'; msg = `<b>Données à jour</b> · calculs au ${esc(fdt(vl[1]))}${others.length ? ` · <span class="t-warn">${esc(others.join(' · '))}</span>` : ''}`; }
+  const noRef = prepLines().filter(l => l.noRef && !l.done), nrA = uniq(noRef.map(l => l.art)).length;
+  if (noRef.length) msg += ` · <button class="linkbtn t-warn" data-gotab="set" title="Articles : ${esc(uniq(noRef.map(l => l.art)).slice(0, 12).join(', '))}">${noRef.length} ligne${noRef.length > 1 ? 's' : ''} sans fiche article (${nrA} article${nrA > 1 ? 's' : ''}) : non comptée${noRef.length > 1 ? 's' : ''}</button>`;
   return { old, html: `<section class="dz-data st-${cls}"><span class="dz-dot"></span><div class="dz-msg">${msg}${wk ? ` <span class="badge b-warn">semaine affichée ≠ semaine de la VL06O</span>` : ''}</div><div class="dz-srcs">${chips}</div><button class="btn sm primary" data-gotab="src">${icon('upload')} Mettre à jour</button></section>` };
-}
-// A + C. À traiter : une ligne = un problème, cliquable en entier, infos regroupées
-function dzTodo(aff, prep) {
-  const raw = buildAlerts(aff, prep); if (!raw) return '';
-  const box = document.createElement('div'); box.innerHTML = raw;
-  const its = [...box.querySelectorAll('.alert')].map(a => {
-    const c = a.classList.contains('crit') ? 'crit' : a.classList.contains('warn') ? 'warn' : 'info', btn = a.querySelector('button');
-    const b = a.querySelector('b').innerText, x = (a.querySelector('.x') || {}).innerText || '', n = (b.match(/^\d+/) || [''])[0];
-    const attr = btn ? [...btn.attributes].filter(t => /^data-/.test(t.name)).map(t => `${t.name}="${esc(t.value)}"`).join(' ') : '';
-    return { c, html: `<button class="dz-todo-it t-${c}" ${attr}><span class="dz-ic">${icon(c === 'info' ? 'info' : 'warn')}</span>${n ? `<b class="dz-n">${n}</b>` : ''}<span class="dz-tt"><b>${esc(b.replace(/^\d+\s*/, ''))}</b><small>${esc(x)}</small></span><span class="dz-chev">›</span></button>` };
-  });
-  const main = its.filter(i => i.c !== 'info'), info = its.filter(i => i.c === 'info');
-  return `<section class="card glass dz-todo"><div class="dz-h"><h2>À traiter</h2><span class="meta">${main.length ? `${main.length} action${main.length > 1 ? 's' : ''}` : 'rien d’urgent'}${info.length ? ` · ${info.length} info${info.length > 1 ? 's' : ''}` : ''}</span></div>
-    ${main.map(i => i.html).join('')}
-    ${info.length ? `<details class="dz-infos"${(S.ui.fold || {}).dzinfo ? ' open' : ''} data-fold="dzinfo"><summary>${info.length} information${info.length > 1 ? 's' : ''} (contrôles de cohérence)</summary>${info.map(i => i.html).join('')}</details>` : ''}</section>`;
 }
 // A + D. carte d'un jour : un verdict unique, honnête, puis le détail en 4 lignes
 function dzDay(D, lbl, stale) {
@@ -2097,11 +2085,10 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-dz]'
 // haut du tableau de bord : état des données, À traiter, jours, semaine
 function dashTop(aff, prep, empty) {
   const dd = dzData(), P = projection(), t = today();
-  if (empty) return dd.html + dzTodo(aff, prep);
+  if (empty) return dd.html;
   const next = P ? P.rows.map(r => r.D).filter(d => d > t).slice(0, 2) : [];
   return `${dd.html}
     <div class="dz-days">${dzDay(t, 'Aujourd’hui', dd.old)}${next.map((d, i) => dzDay(d, i ? 'Ensuite' : 'Prochain jour', dd.old)).join('')}</div>
-    ${dzTodo(aff, prep)}
     ${dzWeek()}
     <div class="dz-more"><span class="group-title">Plus de détail</span></div>
     ${fold('rep', 'Répartition', 'livraisons par statut · picking par circuit · sorties par transporteur', donutsOf(prep, aff))}${dzDrawer()}`;
@@ -2122,24 +2109,6 @@ function dayMatrix(pd) {
   const th = `<th scope="col">Indicateur</th>` + pd.map(r => `<th class="num dayhead" scope="col">${DAYS[dayIdx(r.d)]}<small>${fdate(r.d)}</small></th>`).join('') + '<th class="num" scope="col">Semaine</th>';
   const body = rowsDef.map(([lab, k, f, hl, wf]) => { const dk = MATRIX_DETAIL[k]; const wv = wf ? wf(pd) : sum(pd, r => r[k]); return `<tr${hl ? ' class="sub"' : ''}><td${dk ? ` class="clk" data-detail="${dk}"` : ''}>${lab}</td>${pd.map(r => `<td class="num${r[k] && dk ? ' clk' : ''}"${r[k] && dk ? ` data-detail="${dk}" data-day="${r.d}"` : ''}>${r[k] ? f(r[k]) : '<span class="muted">·</span>'}</td>`).join('')}<td class="num${dk ? ' clk' : ''}"${dk ? ` data-detail="${MATRIX_WEEK[k] || dk}"` : ''}><b>${isNaN(wv) ? '' : f(wv)}</b></td></tr>`; }).join('');
   return `<div class="tbl-wrap matrix"><table class="t"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
-}
-function buildAlerts(aff, prep) {
-  const idx = livIndex(); const out = [];
-  const t = today(), tomorrow = addDays(t, dayIdx(t) === 4 ? 3 : 1);
-  if (S.prep) {
-    const late = aff.filter(r => r.date <= tomorrow && idx.has(r.liv) && idx.get(r.liv).prep !== 'C');
-    if (late.length) out.push(['crit', { lbl: 'Voir', detail: 'ready' }, `<b>${late.length} livraison(s) à enlever d’ici ${fdateL(tomorrow)} non terminées en préparation</b><div class="x">${late.slice(0, 12).map(r => `${r.liv} ${esc(r.nom)} (${PREP_LABEL[idx.get(r.liv).prep][0]})`).join(' · ')}${late.length > 12 ? ' …' : ''}</div>`]);
-    const missing = aff.filter(r => !idx.has(r.liv));
-    if (missing.length) out.push(['info', { lbl: 'Voir', detail: 'ready' }, `<b>${missing.length} livraison(s) affrétée(s) absentes de la VL06O : considérées comme expédiées</b><div class="x">${missing.slice(0, 12).map(r => r.liv).join(' · ')}${missing.length > 12 ? ' …' : ''}</div>`]);
-    const noRef = prep.filter(l => l.noRef);
-    if (noRef.length) out.push(['warn', { lbl: 'Référentiel', tab: 'set' }, `<b>${noRef.length} ligne(s) VL06O sans fiche article (UQ/PAL)</b><div class="x">Non comptées en SILO/picking, comme dans le fichier Excel. Articles : ${uniq(noRef.map(l => l.art)).slice(0, 15).join(', ')}</div>`]);
-    const affLivs = new Set(Object.keys(S.affret.rows));
-    const notPlanned = [...idx.values()].filter(l => inWeek(l.dc) && !affLivs.has(l.liv) && Object.keys(S.affret.rows).length);
-    if (notPlanned.length) out.push(['info', { lbl: 'Voir la liste', detail: 'out' }, `<b>${notPlanned.length} livraison(s) VL06O pas encore dans la base affrètement</b><div class="x">${notPlanned.slice(0, 12).map(l => `${l.liv} ${esc(l.nom)}`).join(' · ')}${notPlanned.length > 12 ? ' …' : ''}</div>`]);
-  } else out.push(['info', { lbl: 'Importer', tab: 'src' }, '<b>VL06O non importée</b><div class="x">Importez l’extraction dans l’onglet Sources pour activer les contrôles.</div>']);
-  const approx = Object.values(S.rapat.loads).filter(l => l.approx && inWeek(l.date));
-  if (approx.length) out.push(['info', { lbl: 'Rapatriements', tab: 'rapat' }, `<b>${approx.length} chargement(s) de rapatriement sans jour identifié</b><div class="x">Placés au lundi : ${approx.map(l => esc(l.entrepot + ' / ' + l.sheet)).join(' · ')}</div>`]);
-  return out.map(([c, a, h]) => `<div class="alert ${c}">${icon(c === 'info' ? 'info' : 'warn')}<div style="flex:1;min-width:0">${h}</div>${actBtn(a)}</div>`).join('');
 }
 
 // ============================================================

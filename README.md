@@ -110,17 +110,16 @@ Pensez à exporter une sauvegarde avant de purger.
 
 Une seule lecture, de haut en bas :
 
-1. **État des données** : une pastille par source (VL06O, LIKP, affrètement, navettes) avec son heure, et le bouton « Mettre à jour ». Vert si tout est récent ; une source ancienne est signalée en orange (navettes : au-delà de 7 jours). Si la VL06O a plus de 4 h, le bandeau passe en rouge et **tous les verdicts deviennent « À confirmer »** (gris hachuré), avec le résultat calculé en petit : on ne décide pas sur un vieux vert. Un badge prévient aussi quand la semaine affichée n'est pas celle de la VL06O.
-2. **Cartes jour** puis **À traiter** : une ligne par problème, avec son nombre, cliquable en entier (›). Les contrôles de cohérence (livraisons absentes de la VL06O ou de l'affrètement…) sont regroupés et repliés.
-3. **Cartes jour** : aujourd'hui, le prochain jour de chargement et le suivant. Chaque carte donne **un seul verdict** :
+1. **État des données** : une pastille par source (VL06O, LIKP, affrètement, navettes) avec son heure, et le bouton « Mettre à jour ». Vert si tout est récent ; les lignes VL06O sans fiche article (non comptées en SILO ni en picking) y sont signalées ; une source ancienne est signalée en orange (navettes : au-delà de 7 jours). Si la VL06O a plus de 4 h, le bandeau passe en rouge et **tous les verdicts deviennent « À confirmer »** (gris hachuré), avec le résultat calculé en petit : on ne décide pas sur un vieux vert. Un badge prévient aussi quand la semaine affichée n'est pas celle de la VL06O.
+2. **Cartes jour** : aujourd'hui, le prochain jour de chargement et le suivant. Chaque carte donne **un seul verdict** :
    - « Passe · marge … » avec la fin estimée et la dernière échéance ;
    - « Ne passe pas · manque … » avec le nombre de livraisons en retard prévu ;
    - « Échéance … dépassée » quand l'heure est passée et qu'il reste des livraisons (au lieu d'un simple « ne passe pas ») ;
    - orange « Prépa passe · quai saturé » quand la préparation tient mais pas le quai d'expédition ;
    - « Export WTS seulement » quand il ne reste que de l'export (date souple).
    Puis l'avancement de la préparation du jour, et quatre lignes cliquables : Picking, Sortie SILO, Quai expédition, Réception. Sans donnée, c'est écrit en gris (« aucun camion prévu », « pas de simulation ») plutôt qu'un faux vert. En bas : « N livr. en retard › » ouvre un **panneau latéral** avec échéance, fin estimée et retard (clic sur une ligne = fiche de la livraison).
-4. **Semaine** : une colonne par jour (statut, entrées et sorties face à la capacité du quai, % de préparation), cliquable ; jauges entrées / sorties de la semaine ; rendement appris.
-5. **Plus de détail**, replié : Répartition (anneaux), Et si ?, Tous les indicateurs, Graphiques de la semaine, Semaine jour par jour.
+3. **Semaine** : une colonne par jour (statut, entrées et sorties face à la capacité du quai, % de préparation), cliquable ; jauges entrées / sorties de la semaine ; rendement appris.
+4. **Plus de détail**, replié : Répartition (anneaux), Et si ?, Tous les indicateurs, Graphiques de la semaine, Semaine jour par jour.
 
 **Règle de clic, partout pareille :** ce qui porte un › et réagit au survol est cliquable ; le reste ne l'est pas. Les grosses analyses s'ouvrent dans la fenêtre de détail, les petites listes dans le panneau de droite.
 
