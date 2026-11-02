@@ -111,7 +111,7 @@ Pensez à exporter une sauvegarde avant de purger.
 Une seule lecture, de haut en bas :
 
 1. **État des données** : une pastille par source (VL06O, LIKP, affrètement, navettes) avec son heure, et le bouton « Mettre à jour ». Vert si tout est récent ; une source ancienne est signalée en orange (navettes : au-delà de 7 jours). Si la VL06O a plus de 4 h, le bandeau passe en rouge et **tous les verdicts deviennent « À confirmer »** (gris hachuré), avec le résultat calculé en petit : on ne décide pas sur un vieux vert. Un badge prévient aussi quand la semaine affichée n'est pas celle de la VL06O.
-2. **À traiter** : une ligne par problème, avec son nombre, cliquable en entier (›). Les contrôles de cohérence (livraisons absentes de la VL06O ou de l'affrètement…) sont regroupés et repliés.
+2. **Cartes jour** puis **À traiter** : une ligne par problème, avec son nombre, cliquable en entier (›). Les contrôles de cohérence (livraisons absentes de la VL06O ou de l'affrètement…) sont regroupés et repliés.
 3. **Cartes jour** : aujourd'hui, le prochain jour de chargement et le suivant. Chaque carte donne **un seul verdict** :
    - « Passe · marge … » avec la fin estimée et la dernière échéance ;
    - « Ne passe pas · manque … » avec le nombre de livraisons en retard prévu ;
@@ -125,6 +125,10 @@ Une seule lecture, de haut en bas :
 **Règle de clic, partout pareille :** ce qui porte un › et réagit au survol est cliquable ; le reste ne l'est pas. Les grosses analyses s'ouvrent dans la fenêtre de détail, les petites listes dans le panneau de droite.
 
 **Barre du haut sur une ligne :** titre, semaine, sauvegarde, recherche, et un menu ⋯ (écran atelier, thème, Purger).
+
+## Date d'une livraison
+
+La date de référence d'une livraison est sa **date de chargement dans la VL06O**. Beaucoup de livraisons sont décalées après l'affrètement initial : dès qu'une livraison figure dans la VL06O, elle est comptée à cette date partout (sorties par jour, quai d'expédition, vue jour, matrice, intercos, alertes). La date de la base affrètement ne sert que pour les livraisons absentes de la VL06O (déjà parties). Une heure LIKP dont la date ne correspond plus à la VL06O est ignorée (échéance estimée).
 
 ## Export WTS : date souple
 

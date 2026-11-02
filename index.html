@@ -1157,9 +1157,10 @@ const SPLASH = (() => {
    ============================================================ */
 
 // ---------- Version (à incrémenter à chaque modification de l'app) ----------
-const APP_VERSION = '1.42.2';
+const APP_VERSION = '1.43.0';
 const APP_AUTHOR = 'Galaad Poivey';
 const CHANGELOG = [
+  ['1.43.0', '02/11/2026', 'Date d’une livraison = date de chargement de la VL06O dès qu’elle y figure (l’affrètement initial ne sert plus que pour les livraisons déjà parties) ; une heure LIKP d’une autre date est ignorée. Tableau de bord : les cartes Aujourd’hui / Prochain jour / Ensuite passent avant « À traiter ».'],
   ['1.42.2', '19/10/2026', 'Picking affiché en colis : jauge de la vue jour, carte du jour du tableau de bord et détail Picking donnent d’abord les colis à faire, les heures en détail (la couleur de la jauge reste la charge face à la capacité des préparateurs).'],
   ['1.42.1', '19/10/2026', 'Correction du fait / à faire : un poste est fait seulement si son activité WM est à C. Le statut global de prélèvement (même valeur pour toute la livraison) pouvait être à C alors que des postes restaient en B : ces livraisons étaient annoncées prêtes à tort (ex. 472664431). Une livraison est terminée quand tous ses postes sont faits.'],
   ['1.42.0', '15/10/2026', 'Nouvel écran atelier : équipe en cours et temps restant, colis picking et palettes SILO à faire sur le total du jour, quai d’expédition, camions attendus ; créneau de chargement en cours et suivant avec ce qu’il reste dedans, frise des créneaux ; tableaux Départs (une ligne par client et créneau, reste, préparation, état ; export WTS regroupé) et Arrivées ; alertes en une ligne.'],
@@ -1874,10 +1875,25 @@ $('#themeBtn').onclick = () => {
 };
 
 // ---------- Données de la semaine ----------
+// Date d'une livraison : celle de la VL06O (date de chargement) dès que la livraison y figure ; la date de la base
+// affrètement ne sert que pour les livraisons absentes de la VL06O (déjà parties). Beaucoup de livraisons sont décalées
+// après l'affrètement initial : la VL06O est la référence.
+let _vlDates = { v: -1, m: null }, _affRows = { v: -1, rows: null };
+function vlDateMap() {
+  if (_vlDates.v === DATA_V && _vlDates.m) return _vlDates.m;
+  const m = new Map(); for (const r of (S.prep ? S.prep.rows : [])) if (r.dc && !m.has(r.liv)) m.set(r.liv, r.dc);
+  _vlDates = { v: DATA_V, m }; return m;
+}
+const vlDate = liv => vlDateMap().get(liv) || null;
+function affRows() {
+  if (_affRows.v === DATA_V && _affRows.rows) return _affRows.rows;
+  const rows = Object.values(S.affret.rows).map(r => { const d = vlDate(r.liv); return d && d !== r.date ? Object.assign({}, r, { date: d, dateAff: r.date }) : r; });
+  _affRows = { v: DATA_V, rows }; return rows;
+}
 function weekData() {
   const days = weekDays();
   const prep = prepLines().filter(l => inWeek(l.dc));
-  const aff = Object.values(S.affret.rows).filter(r => inWeek(r.date) && !isExtShip(r));   // départs directs d'un autre site exclus
+  const aff = affRows().filter(r => inWeek(r.date) && !isExtShip(r));   // départs directs d'un autre site exclus
   const rap = Object.values(S.rapat.loads).filter(l => inWeek(l.date));
   const sst = S.sst.rows.filter(r => inWeek(r.date));
   const nav = navRows().filter(r => inWeek(r.dateEff));
@@ -2083,8 +2099,9 @@ function dashTop(aff, prep, empty) {
   const dd = dzData(), P = projection(), t = today();
   if (empty) return dd.html + dzTodo(aff, prep);
   const next = P ? P.rows.map(r => r.D).filter(d => d > t).slice(0, 2) : [];
-  return `${dd.html}${dzTodo(aff, prep)}
+  return `${dd.html}
     <div class="dz-days">${dzDay(t, 'Aujourd’hui', dd.old)}${next.map((d, i) => dzDay(d, i ? 'Ensuite' : 'Prochain jour', dd.old)).join('')}</div>
+    ${dzTodo(aff, prep)}
     ${dzWeek()}
     <div class="dz-more"><span class="group-title">Plus de détail</span></div>
     ${fold('rep', 'Répartition', 'livraisons par statut · picking par circuit · sorties par transporteur', donutsOf(prep, aff))}${dzDrawer()}`;
@@ -2402,7 +2419,7 @@ function vlOnlyRows(filter = inWeek) {
   }
   return out;
 }
-const expRows = (filter = inWeek) => [...Object.values(S.affret.rows).filter(r => filter(r.date)).map(r => Object.assign({ src: isExtShip(r) ? 'ext' : 'affret' }, r)), ...vlOnlyRows(filter)];
+const expRows = (filter = inWeek) => [...affRows().filter(r => filter(r.date)).map(r => Object.assign({ src: isExtShip(r) ? 'ext' : 'affret' }, r)), ...vlOnlyRows(filter)];
 const srcBadge = r => r.src === 'vl06o' ? badge('VL06O · non affrété', 'b-warn') : '';
 function viewOut() {
   const { days } = weekData();
@@ -2474,7 +2491,7 @@ function intercoRows() {
   const idx = livIndex();
   const map = new Map();
   for (const l of idx.values()) if (isInterco(l.nom, l.prio)) map.set(l.liv, { liv: l.liv, nom: l.nom, ville: l.ville, date: l.dc, v: l });
-  for (const r of Object.values(S.affret.rows)) if (isInterco(r.nom, idx.get(r.liv)?.prio)) { const e = map.get(r.liv) || { liv: r.liv, nom: r.nom, ville: r.ville, v: idx.get(r.liv) }; e.a = r; e.date = r.date; map.set(r.liv, e); }
+  for (const r of affRows()) if (isInterco(r.nom, idx.get(r.liv)?.prio)) { const e = map.get(r.liv) || { liv: r.liv, nom: r.nom, ville: r.ville, v: idx.get(r.liv) }; e.a = r; e.date = r.date; map.set(r.liv, e); }
   const rows = [...map.values()].filter(e => inWeek(e.date)).map(e => ({
     date: e.date, liv: e.liv, nom: e.nom, ville: e.ville, dest: destGroup(e.nom),
     pal: e.a ? e.a.pal : null, palSilo: e.v ? e.v.palSilo : null, colis: e.v ? e.v.total : null, colisPick: e.v ? e.v.colisPick : null,
@@ -3120,7 +3137,7 @@ function flowDetail() {
   const w = weekData(); const days = w.days.filter((d, i) => i < 5 || w.aff.some(r => r.date === d) || w.rap.some(l => l.date === d) || w.sst.some(r => r.date === d) || w.nav.some(r => r.dateEff === d));
   const rin = w.rap.filter(l => l.sens === 'in'), rout = w.rap.filter(l => l.sens === 'out');
   const na = vlOnlyRows(), idx = livIndex();
-  const ext = Object.values(S.affret.rows).filter(r => inWeek(r.date) && isExtShip(r));
+  const ext = affRows().filter(r => inWeek(r.date) && isExtShip(r));
   const per = days.map(d => {
     const ri = rin.filter(l => l.date === d), s = w.sst.filter(r => r.date === d), a = w.aff.filter(r => r.date === d), ro = rout.filter(l => l.date === d), nv = w.nav.filter(r => r.dateEff === d);
     return { d, rap: sum(ri, l => l.pal), sst: sum(s, r => r.pal), nav: sum(nv, r => r.pal), aff: sum(a, r => r.pal), ext: sum(ro, l => l.pal), camIn: ri.length + sum(s, r => r.cam || 1) + nv.length };
@@ -3354,7 +3371,7 @@ function parseLIKP(rows) {
   return out;
 }
 const livDay = ls => { const r = ls.find(l => l.report); return r ? r.dc : (likpOf(ls[0].liv) || {}).d || ls[0].dc; };
-const likpOf = liv => (S.likp && S.likp.map[liv]) || null;
+const likpOf = liv => { const k = (S.likp && S.likp.map[liv]) || null; if (!k) return null; const d = vlDate(liv); return d && k.d && k.d !== d ? null : k; };   // LIKP d'une autre date que la VL06O : périmée, ignorée
 // Créneau de chargement d'une livraison : règle client (ex. Plateforme 38 6h–8h), sinon heure LIKP (créneau de 2 h)
 const clientRule = nom => (S.settings.creneauxClients || []).find(r => r.key && compact(nom).includes(compact(r.key)));
 function slotInfo(liv, nom) {
@@ -4370,7 +4387,7 @@ document.addEventListener('click', e => {
 const nextWork = iso => { let d = addDays(iso, 1); for (let i = 0; i < 7 && !workDay(d); i++) d = addDays(d, 1); return d; };
 function dayData(D) {
   return {
-    aff: Object.values(S.affret.rows).filter(r => r.date === D && !isExtShip(r)),
+    aff: affRows().filter(r => r.date === D && !isExtShip(r)),
     rin: Object.values(S.rapat.loads).filter(l => l.date === D && l.sens === 'in'), rout: Object.values(S.rapat.loads).filter(l => l.date === D && l.sens === 'out'),
     sst: S.sst.rows.filter(r => r.date === D), nav: navRows().filter(r => r.dateEff === D), prep: prepLines().filter(l => l.dc === D),
   };
@@ -4626,7 +4643,7 @@ const FLOW_COLS = ['var(--in)', 'var(--out)', 'var(--pick)', 'var(--c4)', 'var(-
 function flowItems(isIn, days) {
   if (isIn) return recTrucks(days).map(x => ({ date: x.date, t: x.t, pal: x.pal, cat: x.kind === 'Rapatriement' ? `Rapatriement ${x.lbl}` : x.kind, lbl: x.lbl, ref: x.ref, src: x.src, n: 1 }));
   const set = new Set(days), out = [];
-  for (const r of Object.values(S.affret.rows)) if (set.has(r.date) && !isExtShip(r)) out.push({ date: r.date, t: departTs(r.liv, r.date, r.nom), pal: r.pal || 0, cat: transpName(r.transp), lbl: r.nom, ref: r.liv, n: 1, blocs: r.blocs || 0 });
+  for (const r of affRows()) if (set.has(r.date) && !isExtShip(r)) out.push({ date: r.date, t: departTs(r.liv, r.date, r.nom), pal: r.pal || 0, cat: transpName(r.transp), lbl: r.nom, ref: r.liv, n: 1, blocs: r.blocs || 0 });
   for (const l of Object.values(S.rapat.loads)) if (l.sens === 'out' && set.has(l.date)) out.push({ date: l.date, t: null, pal: l.pal || 0, cat: `Transfert ${l.entrepot}`, lbl: l.entrepot, ref: l.ref, n: 1 });
   return out;
 }
@@ -4713,7 +4730,7 @@ function qkIndex() {
   const out = [], seen = new Set(), push = x => { const k = x.type + '|' + x.key; if (seen.has(k)) return; seen.add(k); out.push(x); };
   for (const [k, l, ic] of TABS) push({ type: 'Onglet', key: k, label: l, sub: '', go: () => { S.ui.tab = k; S.ui.modal = null; render(); } });
   for (const l of livIndex().values()) push({ type: 'Livraison', key: l.liv, label: `${l.liv} · ${l.nom}`, sub: `${fdateL(l.dc)} · ${PREP_LABEL[l.prep][0]}`, go: () => openDetail('liv|' + l.liv) });
-  for (const a of Object.values(S.affret.rows)) push({ type: 'Livraison', key: a.liv, label: `${a.liv} · ${a.nom}`, sub: `${fdateL(a.date)} · ${transpName(a.transp)}`, go: () => openDetail('liv|' + a.liv) });
+  for (const a of affRows()) push({ type: 'Livraison', key: a.liv, label: `${a.liv} · ${a.nom}`, sub: `${fdateL(a.date)} · ${transpName(a.transp)}`, go: () => openDetail('liv|' + a.liv) });
   const clients = uniq([...[...livIndex().values()].map(l => l.nom), ...Object.values(S.affret.rows).map(a => a.nom)].filter(Boolean));
   for (const c of clients) push({ type: 'Client', key: c, label: c, sub: 'expéditions', go: () => { S.ui.tab = 'out'; S.ui.af = { q: c }; S.ui.modal = null; render(); } });
   for (const t of uniq(Object.values(S.affret.rows).map(a => a.transp)).filter(Boolean)) push({ type: 'Transporteur', key: t, label: transpName(t), sub: `code ${t}`, go: () => openDetail('tr|' + t) });
