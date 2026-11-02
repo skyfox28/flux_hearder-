@@ -1011,6 +1011,7 @@ tr.lib-done td{color:var(--text-3)}
 .lib-trace-h{font-size:17px;margin-bottom:10px} .lib-step{padding:10px 0;border-top:1px solid var(--glass-border)} .lib-step h4{margin:0 0 6px;font-size:15px}
 @media (max-width:900px){.lib-grid{grid-template-columns:1fr}.lib-nav{position:static}}
 .lib-intro{margin:0;max-width:820px;line-height:1.55;color:var(--text-2)} .lib-more summary{cursor:pointer;font-weight:600;padding:6px 0}
+.lib-cert{display:flex;align-items:center;gap:8px;min-width:120px} .lib-cert .bar{flex:1;margin:0;height:6px} .lib-cert small{min-width:36px;text-align:right;color:var(--text-2)}
 </style>
 </head>
 <body>
@@ -1175,9 +1176,10 @@ const SPLASH = (() => {
    ============================================================ */
 
 // ---------- Version (à incrémenter à chaque modification de l'app) ----------
-const APP_VERSION = '1.44.0';
+const APP_VERSION = '1.45.0';
 const APP_AUTHOR = 'Galaad Poivey';
 const CHANGELOG = [
+  ['1.45.0', '02/11/2026', 'Apprentissage : historique de chaque import (travail fait par circuit, photo des livraisons à préparer) ; cadences réelles par circuit apprises par régression centrée sur les Paramètres, appliquées dès 6 intervalles mesurés (en proportion de la certitude, à la place du rendement global) ; efficacité par équipe ; risque de retard par régression logistique, contrôlé sur le passé et utilisé seulement s’il fait mieux que le calcul. Nouvel onglet Décalages : journal des dates VL06O changées, heures LIKP changées et livraisons chargées un autre jour que l’affrètement, par client et transporteur, export Excel. Quatre fiches dans la bibliothèque.'],
   ['1.44.0', '02/11/2026', 'Nouvel onglet Bibliothèque technique : pour chaque chiffre, sa source (fichier, colonne), sa formule, les réglages utilisés et un exemple calculé sur vos données ; « Vérifier une livraison » déroule tout le calcul pas à pas (postes, jour, échéance, place dans la file, heures disponibles, verdict) ; export Excel avec les formules dans les cellules (postes, synthèse par jour, paramètres). Bouton « Voir le calcul pas à pas » dans la fiche d’une livraison.'],
   ['1.43.1', '02/11/2026', 'Tableau de bord : « À traiter » retiré. Les lignes VL06O sans fiche article (non comptées) sont signalées dans le bandeau d’état des données.'],
   ['1.43.0', '02/11/2026', 'Date d’une livraison = date de chargement de la VL06O dès qu’elle y figure (l’affrètement initial ne sert plus que pour les livraisons déjà parties) ; une heure LIKP d’une autre date est ignorée. Tableau de bord : les cartes Aujourd’hui / Prochain jour / Ensuite passent avant « À traiter ».'],
@@ -1244,6 +1246,8 @@ const CHANGELOG = [
 
 // ---------- Icônes ----------
 const IC = {
+  learn:'<path d="M12 3l1.9 4.6L19 9.5l-4.1 2.9 1.2 5.1L12 15l-4.1 2.5 1.2-5.1L5 9.5l5.1-1.9z"/>',
+  shift:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 16h7M13 14l2 2-2 2"/>',
   book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/>',
   dash:'<path d="M3 13h8V3H3zM13 21h8v-8h-8zM3 21h8v-6H3zM13 3v8h8V3z"/>',
   prep:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
@@ -1360,6 +1364,7 @@ const DEFAULT_SETTINGS = {
   navSites: '2560, 2510',   // sites usines retenus dans la VL06I
   navDebut: '05:00', navFin: '20:00',   // navettes ramenées au fil de la journée par les chauffeurs de parc   // plage d'arrivée des camions sans heure (rapatriements)
   equipesRecep: [{ nom: 'Matin', debut: '05:00', fin: '12:30', prep: 1 }, { nom: 'Après-midi', debut: '12:30', fin: '20:00', prep: 1 }],
+  mlMode: 'auto',      // cadences apprises : 'auto' = appliquées dès qu'il y a assez de mesures, 'off' = affichées seulement
   quaiDepart: 1,       // départ du camion : 0 = début du créneau, 1 = milieu, 2 = fin
   colisParPalPick: 80, // estimation des palettes de picking quand la livraison n'est pas affrétée
   blocParPal: 0.65,    // blocs (places au sol) par palette, si l'affrètement ne permet pas de le mesurer
@@ -1387,6 +1392,8 @@ const S = {
   affret: { rows: {} }, // livraison -> ligne base affrètement
   rapat: { loads: {} }, // id -> chargement rapatriement
   prepHist: null,       // photos successives de la VL06O (rendement réel)
+  mlHist: null,         // historique d'apprentissage (intervalles par circuit, photos pour le risque de retard)
+  shifts: null,         // journal des décalages (dates VL06O, heures LIKP, affrètement)
   likp: null,           // heures de chargement par livraison (table LIKP)
   sst: { rows: [] },
   nav: null,           // navettes usines : { at, snap, rows } (copier-coller VL06I)
@@ -1408,14 +1415,19 @@ function normMap(obj) {
 const CIRCUITS = { 1: 'Entrepot', 2: 'GMS', 3: 'Export', 4: 'Allotie', 6: 'MDD', 9: 'Interco' };
 function cadencePick(circuit) {
   const st = S.settings;
-  const v = circuit === 'Export' ? st.cadExport : circuit === 'MDD' ? st.cadMdd : st.cadEntrepot;
+  let v = circuit === 'Export' ? st.cadExport : circuit === 'MDD' ? st.cadMdd : st.cadEntrepot;
+  const m = typeof mlCadence === 'function' ? mlCadence() : null; if (m && m.pickOn) v = m.groups[mlGroup(circuit)].app;   // cadence apprise (Apprentissage)
   return Math.max(1, num(v));
+}
+function cadenceSilo() {
+  const m = typeof mlCadence === 'function' ? mlCadence() : null;
+  return Math.max(1, num(m && m.siloOn ? m.silo.app : S.settings.cadSilo));
 }
 let prepCache = null, prepCacheKey = '';
 function prepLines() {
   if (!S.prep) return [];
   const st = S.settings, R = ref();
-  const key = S.prep.importedAt + '|' + st.cadSilo + '|' + st.cadEntrepot + '|' + st.cadExport + '|' + st.cadMdd + '|' + (S.ref ? S.ref.date : 'def');
+  const key = S.prep.importedAt + '|' + st.cadSilo + '|' + st.cadEntrepot + '|' + st.cadExport + '|' + st.cadMdd + '|' + (S.ref ? S.ref.date : 'def') + '|' + mlKey();
   if (prepCache && key === prepCacheKey) return prepCache;
   const AM = normMap(R.articles), MM = normMap(R.mlgt);
   const out = S.prep.rows.map(r => {
@@ -1438,7 +1450,7 @@ function prepLines() {
       lieu: R.magasins[r.mag] || (r.mag ? 'Mag. ' + r.mag : ''),
       nbPick: colisPick > 0 ? 1 : 0,
       hrPick: colisPick / cadencePick(circuit),
-      hrSilo: palSilo / Math.max(1, num(st.cadSilo)),
+      hrSilo: palSilo / cadenceSilo(),
       picking: colisPick > 0 ? (MM.get(artNorm(r.art)) || '') : '',
     });
   });
@@ -1843,8 +1855,10 @@ const TABS = [
   ['rapat', 'Rapatriements', 'rapat', 'Flux'],
   ['nav', 'Navettes usines', 'out', 'Flux'],
   ['sst', 'Réceptions SST', 'sst', 'Flux'],
+  ['shift', 'Décalages', 'shift', 'Flux'],
   ['src', 'Sources', 'upload', 'Données'],
   ['set', 'Paramètres', 'set', 'Données'],
+  ['learn', 'Apprentissage', 'learn', 'Données'],
   ['lib', 'Bibliothèque', 'book', 'Données'],
 ];
 // Fraîcheur des sources (vert < 12 h, orange plus ancien, gris absent) — clic = onglet concerné
@@ -2965,7 +2979,7 @@ async function handleFiles(kind, files, auto) {
     if (kind === 'vl06o') {
       const wb = await readWorkbook(files[0]); const rows = parseVL06O(wb);
       const now = Date.now(); S.prep = { file: files[0].name, importedAt: now, extractedAt: Math.min(files[0].lastModified || now, now), rows }; await save('prep');
-      await updateHist();
+      await updateHist(); await mlOnImport();
       S.ui.pf = {};
       const ds = uniq(rows.map(r => r.dc)).filter(Boolean).sort(); if (ds.length && !weekData().prep.length) S.ui.week = isoWeek(ds[0]);
       toast(`<b>VL06O importée</b> : ${n0(rows.length)} postes, ${n0(uniq(rows.map(r => r.liv)).length)} livraisons (${ds.map(fdate).join(', ')})`);
@@ -3417,7 +3431,8 @@ const isFlexCirc = c => c === 'Export';
 function projectionRaw(scope) {
   const at = snapTs(); if (!at) return null;
   const R = rendement(), adj = S.settings.projAjust !== false;
-  const effS = adj && R.sA ? R.sA : 1, effP = adj && R.pA ? R.pA : 1;   // rendement appris, pondéré par sa certitude
+  const ML = mlCadence();   // cadences apprises par circuit : elles remplacent le rendement global (pas de double correction)
+  const effS = ML.siloOn ? 1 : adj && R.sA ? R.sA : 1, effP = ML.pickOn ? 1 : adj && R.pA ? R.pA : 1;   // rendement appris, pondéré par sa certitude
   const lines = scope ? prepLines().filter(l => inScope(scope, l)) : prepLines(), open = lines.filter(l => !l.done);
   const today = isoLocal(new Date(at));
   const dayOf = l => l.report ? l.dc : (likpOf(l.liv) || {}).d || l.dc;
@@ -4039,6 +4054,8 @@ const TITLES = {
   sst: ['Réceptions sous-traitants', 'Planning de réception'],
   nav: ['Navettes usines', 'Navettes en cours (dernière VL06I)'],
   set: ['Paramètres', 'Cadences, référentiels et sauvegarde'],
+  shift: ['Journal des décalages', 'Livraisons décalées : dates VL06O, heures LIKP, affrètement initial'],
+  learn: ['Apprentissage', 'Cadences réelles et risque de retard, appris à chaque import'],
   lib: ['Bibliothèque technique', 'Comment chaque chiffre est calculé, avec vos données'],
 };
 function render() {
@@ -4047,10 +4064,12 @@ function render() {
   const [t, s] = TITLES[S.ui.tab]; $('#pageTitle').textContent = t; $('#pageSub').textContent = s;
   document.title = `${t} · Flux Hebdo`;
   document.body.dataset.tab = S.ui.tab;
+  if (S.prep && !(S.mlHist && S.mlHist.last && S.mlHist.last.at >= snapTs())) mlOnImport().then(() => render()).catch(e => console.error(e));
+  try { trackShifts(); } catch (e) { console.error(e); }
   renderNav();
   renderSources();
   $('#footVer').textContent = 'v' + APP_VERSION;
-  const v = { src: viewSources, dash: viewDash, prep: viewPrep, out: viewOut, interco: viewInterco, rapat: viewRapat, nav: viewNav, sst: viewSST, set: viewSettings, lib: viewLib }[S.ui.tab];
+  const v = { src: viewSources, dash: viewDash, prep: viewPrep, out: viewOut, interco: viewInterco, rapat: viewRapat, nav: viewNav, sst: viewSST, set: viewSettings, lib: viewLib, learn: viewLearn, shift: viewShifts }[S.ui.tab];
   try { $('#view').innerHTML = v(); tidyHints($('#view')); } catch (err) { console.error(err); $('#view').innerHTML = `<section class="card glass"><div class="empty"><b>Erreur d’affichage</b>${esc(err.message)}</div></section>`; }
   renderModal();
   const stored = { tab: S.ui.tab, prepView: S.ui.prepView };
@@ -4064,7 +4083,7 @@ function render() {
 //   - après chaque modification (quelques secondes) et à la fermeture : une copie horodatée est écrite
 //   - plusieurs utilisateurs : la sauvegarde la plus récente l'emporte ; on garde les SYNC_KEEP dernières copies
 // ============================================================
-const SYNC_KEYS = ['settings', 'ref', 'prep', 'affret', 'rapat', 'sst', 'prepHist', 'likp', 'nav'];
+const SYNC_KEYS = ['settings', 'ref', 'prep', 'affret', 'rapat', 'sst', 'prepHist', 'likp', 'nav', 'mlHist', 'shifts'];
 const SYNC_PATH = 'MC CORMICK & COMPANY INC\\WeDeliver - Documents\\101_Sandbox GP\\Flux_hebdo\\Sauvegarde';
 const SYNC_KEEP = 30, SYNC_DELAY = 4000;
 const SY = { dir: null, perm: 'none', busy: false, timer: null, files: [], err: '', muted: false, lastPull: 0 };
@@ -4072,10 +4091,10 @@ const syncSupported = () => typeof window.showDirectoryPicker === 'function';
 const syncMeta = () => { try { return JSON.parse(localStorage.getItem('flux-sync') || '{}'); } catch (e) { return {}; } };
 const setSyncMeta = m => { try { localStorage.setItem('flux-sync', JSON.stringify(Object.assign(syncMeta(), m))); } catch (e) {} };
 function backupPayload() {
-  return { app: 'flux-hebdo', v: 1, version: APP_VERSION, at: new Date().toISOString(), by: syncMeta().user || '', settings: S.settings, ref: S.ref, prep: S.prep, prepHist: S.prepHist, likp: S.likp, affret: S.affret, rapat: S.rapat, sst: S.sst, nav: S.nav };
+  return { app: 'flux-hebdo', v: 1, version: APP_VERSION, at: new Date().toISOString(), by: syncMeta().user || '', settings: S.settings, ref: S.ref, prep: S.prep, prepHist: S.prepHist, likp: S.likp, affret: S.affret, rapat: S.rapat, sst: S.sst, nav: S.nav, mlHist: S.mlHist, shifts: S.shifts };
 }
 async function applyBackup(j) {
-  Object.assign(S, { settings: Object.assign(structuredClone(DEFAULT_SETTINGS), j.settings), ref: j.ref || null, prep: j.prep || null, prepHist: j.prepHist || null, likp: j.likp || null, affret: j.affret || { rows: {} }, rapat: j.rapat || { loads: {} }, sst: j.sst || { rows: [] }, nav: j.nav || null });
+  Object.assign(S, { settings: Object.assign(structuredClone(DEFAULT_SETTINGS), j.settings), ref: j.ref || null, prep: j.prep || null, prepHist: j.prepHist || null, likp: j.likp || null, affret: j.affret || { rows: {} }, rapat: j.rapat || { loads: {} }, sst: j.sst || { rows: [] }, nav: j.nav || null, mlHist: j.mlHist || S.mlHist || null, shifts: j.shifts || S.shifts || null });
   await Promise.all(SYNC_KEYS.map(save));
 }
 const pad2 = n => String(n).padStart(2, '0');
@@ -4695,7 +4714,7 @@ DETAILS.liv = (d, liv) => {
   if (!l && !a) return { title: `Livraison ${esc(liv)}`, body: none('Livraison introuvable dans la VL06O et la base affrètement.') };
   const dk = P ? dockSim(P).rows.find(r => r.liv === liv) : null;
   return { title: `Livraison ${esc(liv)}`, sub: esc((l || a).nom || ''), body:
-    `<div class="row noprint" style="justify-content:flex-end;margin:-6px 0 10px"><button class="btn sm" data-libtrace="${esc(liv)}">${icon('book')} Voir le calcul pas à pas</button></div>` + mini([['Chargement', esc(fdateL((likpOf(liv) || {}).d || l?.dc || a?.date)), '', si ? siLbl(si) : 'sans créneau'], ['Préparation', l ? PREP_LABEL[l.prep][0] : 'expédiée', '', l ? `${n0(l.palSilo)} pal SILO · ${n0(l.colisPick)} colis picking` : 'absente de la VL06O'],
+    `<div class="row noprint" style="justify-content:flex-end;margin:-6px 0 10px"><button class="btn sm" data-libtrace="${esc(liv)}">${icon('book')} Voir le calcul pas à pas</button></div>` + (() => { const r = mlRiskOf(liv); return r && r.useful ? `<div class="alert ${r.p >= .5 ? 'crit' : r.p >= .25 ? 'warn' : 'info'}" style="margin-bottom:12px">${icon('info')}<div><b>Risque de retard appris : ${Math.round(r.p * 100)} %</b><div class="x">${r.up.length ? 'Ce qui l’augmente : ' + esc(r.up.map(x => x.lab).join(', ')) : ''}${r.down.length ? ` · ce qui le réduit : ${esc(r.down.map(x => x.lab).join(', '))}` : ''}</div></div></div>` : ''; })() + mini([['Chargement', esc(fdateL((likpOf(liv) || {}).d || l?.dc || a?.date)), '', si ? siLbl(si) : 'sans créneau'], ['Préparation', l ? PREP_LABEL[l.prep][0] : 'expédiée', '', l ? `${n0(l.palSilo)} pal SILO · ${n0(l.colisPick)} colis picking` : 'absente de la VL06O'],
       ['Transporteur', a ? esc(transpName(a.transp)) : '—', '', a ? `${n0(a.pal)} pal · ${n0(a.blocs)} blocs` : 'pas encore affrétée'], (() => { const t = livRest(liv); return ['Temps restant', t && t.h > 1 / 120 ? dur(t.h) : (l && l.prep === 'C' ? 'terminée' : '—'), '', t && t.h > 1 / 120 ? restDet(t) : '']; })(),
       ['Fin estimée', it && (it.finP || it.finS) ? esc(new Date(Math.max(it.finP || 0, it.finS || 0)).toTimeString().slice(0, 5)) : '—', '', it ? `échéance ${esc(fdt(it.dl))}${livRest(liv)?.marge != null ? ` · ${livRest(liv).marge < 0 ? 'retard' : 'marge'} ${dur(Math.abs(livRest(liv).marge))}` : ''}` : ''],
       ['Quai expédition', dk ? n0(dk.pal) : '—', dk ? 'blocs' : '', dk ? `départ ${esc(fdt(dk.dep))}` : '']]) +
@@ -4839,12 +4858,12 @@ Colis picking   = ${n0(l.pk)} − ${n0(l.colisSilo)} = ${n0(l.colisPick)}`) : li
       libSee([['prep', 'Préparation (colonnes Pal SILO, Colis picking)']]); } },
   { id: 'heures', g: 'Préparation', t: 'Heures de travail', f: () => {
     const st = S.settings, l = prepLines().find(x => !x.noRef && x.palSilo > 0 && x.colisPick > 0);
-    return `<p>Les quantités deviennent des heures de travail <b>pour une personne</b>, avec les cadences des Paramètres. La cadence picking dépend du circuit (donné par la priorité de livraison).</p>` +
+    return `${mlCadence().pickOn || mlCadence().siloOn ? `<p class="lib-ex"><b>Cadences apprises appliquées</b> : l’app utilise les cadences réelles de l’onglet Apprentissage (Entrepôt ${n0(cadencePick('Entrepot'))}, Export ${n0(cadencePick('Export'))}, MDD ${n0(cadencePick('MDD'))} colis/h · SILO ${n0(cadenceSilo())} pal/h) à la place des Paramètres. Voir « Cadences réelles apprises ».</p>` : ''}<p>Les quantités deviennent des heures de travail <b>pour une personne</b>, avec les cadences des Paramètres. La cadence picking dépend du circuit (donné par la priorité de livraison).</p>` +
       fx(`Heures SILO     = Pal SILO / cadence SILO
 Heures picking  = Colis picking / cadence du circuit
                   Export → cadence Export · MDD → cadence MDD · autres (Entrepôt, GMS, Allotie, Interco) → cadence Entrepôt`) +
       libSet([['Cadence SILO', `${n0(st.cadSilo)} pal/h`], ['Entrepôt', `${n0(st.cadEntrepot)} colis/h`], ['Export', `${n0(st.cadExport)} colis/h`], ['MDD', `${n0(st.cadMdd)} colis/h`]]) +
-      libEx(l ? `<p>Même poste : livraison ${esc(l.liv)} poste ${esc(String(l.poste))}, circuit <b>${esc(l.circuit)}</b></p>` + fx(`Heures SILO     = ${n0(l.palSilo)} / ${n0(st.cadSilo)} = ${nf2.format(l.hrSilo)} h  (${dur(l.hrSilo)})
+      libEx(l ? `<p>Même poste : livraison ${esc(l.liv)} poste ${esc(String(l.poste))}, circuit <b>${esc(l.circuit)}</b></p>` + fx(`Heures SILO     = ${n0(l.palSilo)} / ${n0(cadenceSilo())} = ${nf2.format(l.hrSilo)} h  (${dur(l.hrSilo)})
 Heures picking  = ${n0(l.colisPick)} / ${n0(cadencePick(l.circuit))} = ${nf2.format(l.hrPick)} h  (${dur(l.hrPick)})`) : libNo()) +
       libSee([['set', 'Paramètres (cadences)']]); } },
   { id: 'capa', g: 'Préparation', t: 'Capacité des équipes', f: () => {
@@ -4934,7 +4953,7 @@ function libTrace(liv) {
     <td class="num">${n0(l.palSilo)}</td><td class="num">${n0(l.colisPick)}</td><td class="num">${nf2.format(l.hrSilo)}</td><td class="num">${nf2.format(l.hrPick)}</td><td>${esc(l.swm || '–')} / ${esc(l.sgp || '–')}</td><td>${l.done ? '✓ fait' : l.st === 'B' ? 'commencé' : 'à faire'}</td></tr>`).join('');
   const open = L.filter(l => !l.done), k = it ? P.items.indexOf(it) : -1;
   const steps = [
-    ['1. Postes de la VL06O', `${L.length > 12 ? `<details class="lib-more"><summary>Voir les ${L.length} postes (reste : ${n0(sum(open, l => l.colisPick))} colis picking · ${n0(sum(open, l => l.palSilo))} pal SILO · ${open.length}/${L.length} postes pas faits)</summary>` : ''}<table class="t lib-calc"><thead><tr><th>Poste</th><th>Article</th><th class="num">Colis</th><th class="num">UQ/PAL</th><th class="num">Pal SILO<br><small>⌊colis ÷ UQ⌋</small></th><th class="num">Colis picking<br><small>colis − pal × UQ</small></th><th class="num">h SILO<br><small>pal ÷ ${n0(st.cadSilo)}</small></th><th class="num">h picking<br><small>colis ÷ ${n0(cadencePick(l0.circuit))}</small></th><th>WM / global</th><th>Poste</th></tr></thead><tbody>${rowsH}
+    ['1. Postes de la VL06O', `${L.length > 12 ? `<details class="lib-more"><summary>Voir les ${L.length} postes (reste : ${n0(sum(open, l => l.colisPick))} colis picking · ${n0(sum(open, l => l.palSilo))} pal SILO · ${open.length}/${L.length} postes pas faits)</summary>` : ''}<table class="t lib-calc"><thead><tr><th>Poste</th><th>Article</th><th class="num">Colis</th><th class="num">UQ/PAL</th><th class="num">Pal SILO<br><small>⌊colis ÷ UQ⌋</small></th><th class="num">Colis picking<br><small>colis − pal × UQ</small></th><th class="num">h SILO<br><small>pal ÷ ${n0(cadenceSilo())}</small></th><th class="num">h picking<br><small>colis ÷ ${n0(cadencePick(l0.circuit))}</small></th><th>WM / global</th><th>Poste</th></tr></thead><tbody>${rowsH}
       <tr class="tot"><td colspan="4">Reste à faire (postes pas faits)</td><td class="num">${n0(sum(open, l => l.palSilo))}</td><td class="num">${n0(sum(open, l => l.colisPick))}</td><td class="num">${nf2.format(sum(open, l => l.hrSilo))}</td><td class="num">${nf2.format(sum(open, l => l.hrPick))}</td><td colspan="2">${open.length}/${L.length} postes</td></tr></tbody></table>${L.length > 12 ? '</details>' : ''}
       <p class="muted">Circuit <b>${esc(l0.circuit)}</b> (priorité ${esc(String(l0.prio))}) → cadence picking ${n0(cadencePick(l0.circuit))} colis/h. Livraison ${livIndex().get(liv)?.prep === 'C' ? '<b>terminée</b> (tous les postes faits)' : livIndex().get(liv)?.prep === 'A' ? '<b>non commencée</b>' : '<b>en cours</b>'}.</p>`],
     ['2. Jour de chargement', `<p>VL06O : <b>${esc(fdateL(vlDate(liv) || l0.dc))}</b>${a ? ` · affrètement : ${esc(fdateL(a.date))}${a.date !== vlDate(liv) ? ' (différent : la VL06O fait foi)' : ''}` : ' · pas encore affrétée'}${it && it.report ? ` · <b>reliquat</b> reporté au ${esc(fdateL(it.D))}` : ''}.</p>`],
@@ -4954,7 +4973,7 @@ SILO    : ${nf2.format(it.cumS)} h ${it.okS ? '≤' : '>'} ${nf2.format(it.capS)
 function libExport() {
   const st = S.settings, L = prepLines(), wb = XLSX.utils.book_new();
   // Paramètres (cellules référencées par les formules)
-  const par = [['Paramètre', 'Valeur', 'Unité'], ['Cadence SILO', num(st.cadSilo), 'pal/h'], ['Cadence Entrepôt (Entrepôt, GMS, Allotie, Interco)', num(st.cadEntrepot), 'colis/h'], ['Cadence Export', num(st.cadExport), 'colis/h'], ['Cadence MDD', num(st.cadMdd), 'colis/h'], ['VL06O extraite le', fdt(snapTs()), '']];
+  const par = [['Paramètre', 'Valeur', 'Unité'], ['Cadence SILO', num(st.cadSilo), 'pal/h'], ['Cadence Entrepôt (Entrepôt, GMS, Allotie, Interco)', num(st.cadEntrepot), 'colis/h'], ['Cadence Export', num(st.cadExport), 'colis/h'], ['Cadence MDD', num(st.cadMdd), 'colis/h'], ['VL06O extraite le', fdt(snapTs()), ''], ['', '', ''], ['Cadences appliquées par l’app (apprises, onglet Apprentissage)', '', ''], ['SILO', cadenceSilo(), 'pal/h'], ['Entrepôt', cadencePick('Entrepot'), 'colis/h'], ['Export', cadencePick('Export'), 'colis/h'], ['MDD', cadencePick('MDD'), 'colis/h']];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(par), 'Paramètres');
   // Postes : données brutes + formules
   const head = ['Livraison', 'Poste', 'Article', 'Désignation', 'Jour (VL06O)', 'Circuit', 'Nombre de colis', 'UQ/PAL', 'Pal SILO', 'Colis SILO', 'Colis picking', 'Cadence picking', 'Heures picking', 'Heures SILO', 'Statut WM', 'Statut global', 'Fait', 'Colis picking restants', 'Pal SILO restantes', 'Heures restantes', 'App : Pal SILO', 'App : Colis picking', 'App : fait'];
@@ -5000,6 +5019,281 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'libLiv') { S.ui.lib = Object.assign({}, S.ui.lib, { id: 'trace', liv: e.target.value.trim() }); render(); } });
 document.addEventListener('input', e => { if (e.target.id === 'libQ') { S.ui.lib = Object.assign({}, S.ui.lib, { q: e.target.value }); const pos = e.target.selectionStart; render(); const i = $('#libQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
+
+// ============================================================
+//   APPRENTISSAGE : historique des imports, journal des décalages, cadences réelles, risque de retard
+//   - tout est calculé dans le navigateur, sans bibliothèque externe ; les données restent dans l'app et la sauvegarde
+//   - historique : à chaque import VL06O, ce qui a été fait depuis l'import précédent (par circuit) et une photo
+//     des livraisons à préparer (pour apprendre le risque de retard)
+//   - cadences : régression « ridge » centrée sur les cadences des Paramètres (a priori), mesures récentes plus lourdes
+//   - risque : régression logistique, entraînée sur les livraisons passées (finie ou pas au 1er import après l'échéance)
+// ============================================================
+const ML_GROUPS = { E: 'Entrepôt (et GMS, Allotie, Interco)', X: 'Export', M: 'MDD' };
+const ML_G = ['E', 'X', 'M'];
+const mlGroup = c => c === 'Export' ? 'X' : c === 'MDD' ? 'M' : 'E';
+const mlCad0 = g => Math.max(1, num(g === 'X' ? S.settings.cadExport : g === 'M' ? S.settings.cadMdd : S.settings.cadEntrepot));
+const ML_KEEP = 120 * 24 * H, ML_HALF = 21 * 24 * H, ML_MIN_INTS = 6, ML_PRIOR_H = 4;
+const mlDecay = (now, t) => Math.pow(.5, Math.max(0, now - t) / ML_HALF);
+// résolution d'un petit système linéaire (Gauss avec pivot) ; renvoie aussi l'inverse
+function mlSolve(A, b) {
+  const n = b.length, M = A.map((r, i) => [...r, b[i], ...Array.from({ length: n }, (_, j) => +(i === j))]);
+  for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]]; const d = M[c][c]; if (Math.abs(d) < 1e-12) return null;
+    for (let j = c; j < 2 * n + 1; j++) M[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c]; if (f) for (let j = c; j < 2 * n + 1; j++) M[r][j] -= f * M[c][j]; } }
+  return { x: M.map(r => r[n]), inv: M.map(r => r.slice(n + 1)) };
+}
+// ---------- collecte à chaque import VL06O ----------
+async function mlOnImport() {
+  const at = snapTs(); if (!at) return;
+  const M = S.mlHist || { v: 1, ints: [], samples: {}, n: 0, first: at };
+  if (M.last && at <= M.last.at) return;
+  const L = prepLines(), open = {};
+  for (const l of L) if (!l.done) open[l.liv + '|' + l.poste] = [mlGroup(l.circuit), l.colisPick, l.palSilo];
+  if (M.last) {
+    const from = M.last.at, c = { E: 0, X: 0, M: 0 }; let pal = 0, nNew = 0;
+    for (const [k, v] of Object.entries(M.last.open)) if (!open[k]) { c[v[0]] += v[1]; pal += v[2]; }
+    // livraisons apparues ET finies entre deux imports
+    const seen = new Set(M.last.livs || []);
+    for (const l of L) if (l.done && !seen.has(l.liv) && l.dc >= (M.last.d0 || '') && l.dc <= (M.last.d1 || '9')) { c[mlGroup(l.circuit)] += l.colisPick; pal += l.palSilo; nNew++; }
+    const hP = capaBetween('equipes', from, at), hS = capaBetween('equipesSilo', from, at), team = {};
+    for (const x of capaDetail('equipes', from, at)) team[x.nom] = (team[x.nom] || 0) + x.tot;
+    const remP = sum(Object.values(open), v => v[1]), remS = sum(Object.values(open), v => v[2]);
+    if (at - from <= GAP_MAX && hP + hS > .25) M.ints = [...M.ints, { from, to: at, c, pal, hP, hS, team, satP: remP > 0, satS: remS > 0, nNew }];
+  }
+  // photo des livraisons à préparer (un échantillon par livraison et par jour : le dernier import du jour)
+  const P = projection(), day = isoLocal(new Date(at));
+  if (P) {
+    const nOpen = new Map(); for (const l of L) if (!l.done) nOpen.set(l.liv, (nOpen.get(l.liv) || 0) + 1);
+    P.items.forEach((it, k) => { if (it.flex || !(it.dl > at)) return; M.samples[it.liv + '|' + day] = { at, liv: it.liv, dl: it.dl, f: mlFeat(it, k, P.items.length, at, nOpen.get(it.liv) || 0), y: null }; });
+    // étiquettes : au 1er import après l'échéance, la livraison a-t-elle encore des postes à faire ?
+    const openLiv = new Set(nOpen.keys());
+    for (const s of Object.values(M.samples)) if (s.y == null && s.dl <= at) { if (at - s.dl <= 12 * H) { s.y = openLiv.has(s.liv) ? 1 : 0; s.yAt = at; } else s.y = -1; }
+  }
+  const dcs = L.map(l => l.dc).filter(Boolean).sort();
+  M.last = { at, open, livs: uniq(L.map(l => l.liv)), d0: dcs[0] || '', d1: dcs[dcs.length - 1] || '' };
+  M.n = (M.n || 0) + 1; M.lastAt = at; if (!M.first) M.first = at;
+  const lim = at - ML_KEEP; M.ints = M.ints.filter(x => x.to > lim);
+  for (const [k, s] of Object.entries(M.samples)) if (s.at < lim) delete M.samples[k];
+  S.mlHist = M; await save('mlHist');
+}
+// ---------- caractéristiques d'une livraison pour le risque de retard ----------
+const ML_FEAT = ['Marge picking (h)', 'Marge SILO (h)', 'Charge ÷ capacité', 'Place dans la file (0 = 1re)', 'Postes restants (log)', 'Déjà commencée', 'Reliquat d’un jour passé', 'Heure de chargement connue', 'Créneau avant 8 h', 'Circuit Export', 'Circuit MDD', 'Circuit Interco', 'Décalages connus', 'Délai avant l’échéance (log h)'];
+function mlFeat(it, k, n, at, nOpen) {
+  const cl = x => Math.max(-12, Math.min(24, x)), si = it.report ? null : slotInfo(it.liv, it.nom), shifts = (S.shifts?.events || []).filter(e => e.liv === it.liv).length;
+  const f = [cl(it.capP - it.cumP), cl(it.capS - it.cumS), Math.min(3, (it.cumP + it.cumS) / Math.max(.25, it.capP + it.capS)), n > 1 ? k / (n - 1) : 0, Math.log1p(nOpen),
+    +(it.prep === 'B'), +!!it.report, +!!it.hasT, +(si ? hm(si.start) < 8 : 0), +(it.circuit === 'Export'), +(it.circuit === 'MDD'), +(it.circuit === 'Interco'), Math.min(5, shifts), Math.log1p(Math.max(0, it.dl - at) / H)];
+  return f.map(v => Math.round(v * 1000) / 1000);
+}
+// ---------- cadences réelles ----------
+let _mlCad = { k: '', v: null };
+function mlCadence() {
+  const st = S.settings, M = S.mlHist, now = snapTs() || Date.now();
+  const key = [M ? M.ints.length : 0, M ? M.lastAt : 0, st.cadEntrepot, st.cadExport, st.cadMdd, st.cadSilo, st.mlMode, st.projAjust].join('|');
+  if (_mlCad.k === key) return _mlCad.v;
+  const ints = (M ? M.ints : []);
+  // picking : Σ colis_g × h_g ≈ heures préparateurs, sur les intervalles où l'équipe avait du travail jusqu'au bout
+  const ip = ints.filter(x => x.satP && x.hP > .25 && ML_G.some(g => x.c[g] > 0));
+  const A = ML_G.map(() => ML_G.map(() => 0)), b = ML_G.map(() => 0), obs = { E: 0, X: 0, M: 0 }; let W = 0;
+  for (const x of ip) { const w = mlDecay(now, x.to), a = ML_G.map(g => x.c[g]); W += w;
+    for (let i = 0; i < 3; i++) { b[i] += w * a[i] * x.hP; for (let j = 0; j < 3; j++) A[i][j] += w * a[i] * a[j]; obs[ML_G[i]] += w * a[i] / mlCad0(ML_G[i]); } }
+  // a priori : l'équivalent de ML_PRIOR_H heures de travail à la cadence des Paramètres
+  ML_G.forEach((g, i) => { const P0 = ML_PRIOR_H * mlCad0(g); A[i][i] += P0 * P0; b[i] += P0 * ML_PRIOR_H; });
+  const sol = mlSolve(A, b), groups = {};
+  let s2 = 0, nW = 0; if (sol) for (const x of ip) { const w = mlDecay(now, x.to), r = ML_G.reduce((s, g, i) => s + x.c[g] * sol.x[i], 0) - x.hP; s2 += w * r * r; nW += w; }
+  const sigma2 = nW > 3 ? s2 / Math.max(1, nW - 3) : 1;
+  ML_G.forEach((g, i) => { const c0 = mlCad0(g);
+    let xh = sol ? sol.x[i] : 1 / c0; if (!(xh > 0)) xh = 1 / c0;
+    const cad = Math.min(2.5 * c0, Math.max(.4 * c0, 1 / xh)), sd = sol ? Math.sqrt(Math.max(0, sigma2 * sol.inv[i][i])) : xh, rel = sd / xh;
+    const cert = Math.max(0, Math.min(1, 1 - 2.5 * rel)) * (1 - Math.exp(-obs[g] / 20));
+    groups[g] = { cad0: c0, cad, sd: cad * rel, cert, obsH: obs[g], app: Math.round(c0 + (cad - c0) * cert) }; });
+  // SILO : palettes × h ≈ heures cariste
+  const is = ints.filter(x => x.satS && x.hS > .25 && x.pal > 0), c0s = Math.max(1, num(st.cadSilo));
+  let aa = 0, ab = 0, obsS = 0; for (const x of is) { const w = mlDecay(now, x.to); aa += w * x.pal * x.pal; ab += w * x.pal * x.hS; obsS += w * x.pal / c0s; }
+  const P0 = ML_PRIOR_H * c0s; aa += P0 * P0; ab += P0 * ML_PRIOR_H;
+  const xs = ab / aa; let s2s = 0, nWs = 0; for (const x of is) { const w = mlDecay(now, x.to), r = x.pal * xs - x.hS; s2s += w * r * r; nWs += w; }
+  const sds = Math.sqrt((nWs > 1 ? s2s / Math.max(1, nWs - 1) : 1) / aa), cadS = Math.min(2.5 * c0s, Math.max(.4 * c0s, 1 / xs)), certS = Math.max(0, Math.min(1, 1 - 2.5 * sds / xs)) * (1 - Math.exp(-obsS / 20));
+  const silo = { cad0: c0s, cad: cadS, sd: cadS * sds / xs, cert: certS, obsH: obsS, app: Math.round(c0s + (cadS - c0s) * certS) };
+  // efficacité par équipe : heures « théoriques apprises » ÷ heures de l'équipe, sur les intervalles d'une seule équipe (≥ 80 %)
+  const teamsF = {};
+  for (const x of ip) { const tot = sum(Object.values(x.team || {}), v => v); const [nom, h] = Object.entries(x.team || {}).sort((p, q) => q[1] - p[1])[0] || []; if (!nom || h < .8 * tot) continue;
+    const pred = ML_G.reduce((s, g) => s + x.c[g] / groups[g].cad, 0), w = mlDecay(now, x.to); const o = teamsF[nom] || (teamsF[nom] = { sw: 0, swr: 0, n: 0 }); o.sw += w; o.swr += w * pred / x.hP; o.n++; }
+  for (const o of Object.values(teamsF)) o.f = (o.swr + 3) / (o.sw + 3);   // ramené vers 1 tant qu'il y a peu de mesures
+  const on = st.mlMode !== 'off' && st.projAjust !== false;
+  const v = { groups, silo, teams: teamsF, nInts: ip.length, nIntsS: is.length, pickOn: on && ip.length >= ML_MIN_INTS, siloOn: on && is.length >= ML_MIN_INTS };
+  _mlCad = { k: key, v }; return v;
+}
+const mlKey = () => { const m = mlCadence(); return (m.pickOn ? ML_G.map(g => m.groups[g].app).join(',') : '-') + '/' + (m.siloOn ? m.silo.app : '-'); };
+// ---------- risque de retard ----------
+const sigm = z => 1 / (1 + Math.exp(-z));
+function lrFit(X, y, w, lambda = 1, iters = 400) {
+  const p = X[0].length; let beta = Array(p).fill(0), b0 = 0; const W = sum(w, v => v) || 1;
+  for (let t = 0; t < iters; t++) { const g = Array(p).fill(0); let g0 = 0;
+    for (let i = 0; i < X.length; i++) { const e = (sigm(b0 + X[i].reduce((s, v, j) => s + v * beta[j], 0)) - y[i]) * w[i]; g0 += e; for (let j = 0; j < p; j++) g[j] += e * X[i][j]; }
+    const lr = .5; b0 -= lr * g0 / W; beta = beta.map((bj, j) => bj - lr * (g[j] / W + lambda * bj / W)); }
+  return { beta, b0 };
+}
+let _mlRisk = { k: '', v: null };
+function mlRisk() {
+  const M = S.mlHist, key = M ? `${M.n}|${Object.keys(M.samples).length}` : '0';
+  if (_mlRisk.k === key) return _mlRisk.v;
+  const all = Object.values(M ? M.samples : {}).filter(s => s.y === 0 || s.y === 1).sort((a, b) => a.at - b.at);
+  const nPos = all.filter(s => s.y === 1).length, nLiv = new Set(all.map(s => s.liv)).size, pending = Object.values(M ? M.samples : {}).filter(s => s.y == null).length;
+  let v = { ready: false, n: all.length, nPos, nLiv, pending, need: { n: 40, pos: 6 } };
+  if (all.length >= 40 && nPos >= 6 && all.length - nPos >= 6) {
+    const cnt = new Map(); for (const s of all) cnt.set(s.liv, (cnt.get(s.liv) || 0) + 1);
+    const prep = xs => { const p = xs[0].f.length, mu = Array(p).fill(0), sd = Array(p).fill(0);
+      xs.forEach(s => s.f.forEach((x, j) => mu[j] += x / xs.length)); xs.forEach(s => s.f.forEach((x, j) => sd[j] += (x - mu[j]) ** 2 / xs.length));
+      return { mu, sd: sd.map(x => Math.sqrt(x) || 1) }; };
+    const fit = xs => { const N = prep(xs); return Object.assign(lrFit(xs.map(s => s.f.map((x, j) => (x - N.mu[j]) / N.sd[j])), xs.map(s => s.y), xs.map(s => 1 / cnt.get(s.liv))), N); };
+    const pr = (m, f) => sigm(m.b0 + f.reduce((s, x, j) => s + (x - m.mu[j]) / m.sd[j] * m.beta[j], 0));
+    // contrôle sur le passé : on apprend sur les 70 % les plus anciens, on mesure sur les 30 % récents
+    const cut = Math.floor(all.length * .7), tr = all.slice(0, cut), te = all.slice(cut);
+    let test = null;
+    if (te.length >= 10 && tr.filter(s => s.y).length >= 3) { const m = fit(tr), base = sum(tr, s => s.y) / tr.length;
+      const br = xs => sum(xs, s => (pr(m, s.f) - s.y) ** 2) / xs.length, brB = sum(te, s => (base - s.y) ** 2) / te.length, brV = sum(te, s => (+(s.f[0] < 0 || s.f[1] < 0) - s.y) ** 2) / te.length;
+      const bins = [[0, .2], [.2, .4], [.4, .6], [.6, .8], [.8, 1.01]].map(([a, b]) => { const xs = te.filter(s => { const p = pr(m, s.f); return p >= a && p < b; }); return { a, b, n: xs.length, p: xs.length ? sum(xs, s => pr(m, s.f)) / xs.length : null, obs: xs.length ? sum(xs, s => s.y) / xs.length : null }; });
+      test = { n: te.length, brier: br(te), brierBase: brB, brierVerdict: brV, bins }; }
+    const m = fit(all);
+    v = { ready: true, model: m, pr: f => pr(m, f), test, useful: !!test && test.brier < Math.min(test.brierBase, test.brierVerdict), n: all.length, nPos, nLiv, pending, rate: nPos / all.length };
+  }
+  _mlRisk = { k: key, v }; return v;
+}
+// risque d'une livraison à préparer maintenant, avec les facteurs qui pèsent le plus
+function mlRiskOf(liv) {
+  const R = mlRisk(), P = projection(); if (!R.ready || !P) return null;
+  const k = P.items.findIndex(i => i.liv === liv); if (k < 0) return null; const it = P.items[k]; if (it.flex) return null;
+  const nOpen = prepLines().filter(l => l.liv === liv && !l.done).length, f = mlFeat(it, k, P.items.length, P.at, nOpen), m = R.model;
+  const contrib = f.map((x, j) => ({ lab: ML_FEAT[j], v: x, c: (x - m.mu[j]) / m.sd[j] * m.beta[j] })).sort((a, b) => b.c - a.c);
+  return { p: R.pr(f), up: contrib.filter(x => x.c > .15).slice(0, 3), down: contrib.filter(x => x.c < -.15).slice(-2).reverse(), useful: R.useful };
+}
+// ---------- journal des décalages ----------
+function trackShifts() {
+  if (!S.prep) return;
+  const sig = [snapTs(), S.likp ? S.likp.importedAt : 0, S.affret ? S.affret.importedAt : 0].join('|');
+  const J = S.shifts || { events: [], last: {}, sig: '' }; if (J.sig === sig) return;
+  const at = snapTs() || Date.now(), cur = {}, ev = [], idx = livIndex();
+  const has = (liv, type, from, to) => J.events.some(e => e.liv === liv && e.type === type && e.from === from && e.to === to);
+  for (const [liv, d] of vlDateMap()) {
+    const k = S.likp && S.likp.map[liv], t = k && k.d === d ? (k.t || '') : '', a = S.affret.rows[liv], prev = J.last[liv], l = idx.get(liv);
+    cur[liv] = [d, t, a ? a.date : ''];
+    const base = { at, liv, nom: (l && l.nom) || (a && a.nom) || '', transp: a ? transpName(a.transp) : '', circuit: l ? l.circuit : '' };
+    if (prev && prev[0] && prev[0] !== d) ev.push(Object.assign({ type: 'date', from: prev[0], to: d, src: 'VL06O' }, base));
+    if (prev && prev[1] && t && prev[1] !== t && prev[0] === d) ev.push(Object.assign({ type: 'heure', from: prev[1], to: t, src: 'LIKP' }, base));
+    if (a && a.date && a.date !== d && !has(liv, 'affret', a.date, d)) ev.push(Object.assign({ type: 'affret', from: a.date, to: d, src: 'affrètement initial → VL06O' }, base));
+  }
+  J.events = [...J.events, ...ev].filter(e => e.at > at - 180 * 24 * H);
+  J.last = cur; J.sig = sig; S.shifts = J; save('shifts');
+}
+const shiftDays = e => e.type === 'heure' ? (hm(e.to) - hm(e.from)) / 24 : (utc(e.to) - utc(e.from)) / 864e5;
+const shiftLbl = e => e.type === 'heure' ? `${e.from} → ${e.to}` : `${fdateL(e.from)} → ${fdateL(e.to)}`;
+const SHIFT_T = { date: ['Date VL06O changée', 'b-warn'], affret: ['Décalée après l’affrètement', 'b-info'], heure: ['Heure LIKP changée', 'b-neutral'] };
+// ---------- vues ----------
+function viewShifts() {
+  const J = S.shifts || { events: [] }, ui = S.ui.sh || (S.ui.sh = { d: 30, type: '' });
+  const lim = (snapTs() || Date.now()) - ui.d * 24 * H, evs = J.events.filter(e => e.at >= lim && (!ui.type || e.type === ui.type)).sort((a, b) => b.at - a.at);
+  const livs = uniq(evs.map(e => e.liv)), nLiv = new Set([...vlDateMap().keys()]).size;
+  const grp = key => { const m = new Map(); for (const e of evs) { const k = e[key] || '—'; const o = m.get(k) || { k, n: 0, livs: new Set(), j: 0 }; o.n++; o.livs.add(e.liv); o.j += e.type === 'heure' ? 0 : shiftDays(e); m.set(k, o); }
+    return [...m.values()].map(o => ({ k: o.k, n: o.n, nl: o.livs.size, j: o.j / Math.max(1, o.n) })).sort((a, b) => b.n - a.n); };
+  const gt = (id, lab, rows) => table(id, [{ k: 'k', label: lab, cls: 'wrap' }, { k: 'nl', label: 'Livraisons', num: true, fmt: n0 }, { k: 'n', label: 'Décalages', num: true, fmt: n0 }, { k: 'j', label: 'Décalage moyen', num: true, html: r => r.j ? `${r.j > 0 ? '+' : ''}${nf1.format(r.j)} j` : '—' }], rows);
+  const chip = (v, lab) => `<button class="chip${ui.type === v ? ' on' : ''}" data-shf="type|${v}">${lab}</button>`, dchip = (v) => `<button class="chip${ui.d === v ? ' on' : ''}" data-shf="d|${v}">${v} j</button>`;
+  return `<section class="card glass"><div class="card-head"><div><h2>Journal des décalages</h2><p class="hint">Chaque import compare la VL06O, la LIKP et l’affrètement avec la fois précédente : une date de chargement qui change, une heure LIKP qui bouge, ou une livraison chargée un autre jour que dans l’affrètement initial. Rien à saisir.</p></div>
+      <button class="btn sm" data-act="shf-xlsx"${evs.length ? '' : ' disabled'}>${icon('dl')} Excel</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 14px">${dchip(7)}${dchip(30)}${dchip(90)}<span style="width:14px"></span>${chip('', 'Tous')}${chip('affret', 'Après l’affrètement')}${chip('date', 'Date VL06O')}${chip('heure', 'Heure LIKP')}</div>
+    ${mini([['Décalages', n0(evs.length), '', `sur ${ui.d} jours`], ['Livraisons décalées', n0(livs.length), '', nLiv ? `${pct(livs.filter(l => vlDate(l)).length / nLiv)} des livraisons de la VL06O actuelle` : ''], ['Décalage moyen', evs.some(e => e.type !== 'heure') ? `${nf1.format(sum(evs.filter(e => e.type !== 'heure'), shiftDays) / evs.filter(e => e.type !== 'heure').length)}` : '—', 'j', 'jours de différence'], ['Depuis', J.events.length ? esc(fdate(isoLocal(new Date(Math.min(...J.events.map(e => e.at)))))) : '—', '', 'début du journal']])}
+    ${evs.length ? `<div class="grid g2"><div>${h3('Par client')}${gt('shC', 'Client', grp('nom').slice(0, 15))}</div><div>${h3('Par transporteur')}${gt('shT', 'Transporteur', grp('transp').slice(0, 15))}</div></div>
+      ${h3('Tous les décalages')}${table('shE', [{ k: 'at', label: 'Vu le', fmt: fdt }, { k: 'liv', label: 'Livraison', html: e => `<button class="linkbtn" data-detail="liv|${esc(e.liv)}">${esc(e.liv)}</button>` }, { k: 'nom', label: 'Client', cls: 'wrap' }, { k: 'transp', label: 'Transporteur' },
+        { k: 'type', label: 'Type', html: e => badge(...SHIFT_T[e.type]) }, { k: 'from', label: 'Avant → après', html: e => esc(shiftLbl(e)) }, { k: 'j', label: 'Écart', num: true, sv: e => shiftDays(e), html: e => { const d = shiftDays(e); return e.type === 'heure' ? `${d > 0 ? '+' : ''}${nf1.format(d * 24)} h` : `${d > 0 ? '+' : ''}${n0(d)} j`; } }], evs)}`
+      : none('Aucun décalage enregistré sur la période. Le journal se remplit à chaque import de la VL06O, de la LIKP ou de l’affrètement.')}
+  </section>`;
+}
+function viewLearn() {
+  const M = S.mlHist, C = mlCadence(), R = mlRisk(), st = S.settings;
+  const ints = M ? M.ints : [], gaps = ints.map(x => (x.to - x.from) / H), certBar = c => `<div class="lib-cert"><div class="bar"><span style="width:${Math.round(c * 100)}%;background:var(--${certTone(c)})"></span></div><small>${pct(c)}</small></div>`;
+  const hist = mini([['Imports enregistrés', n0(M ? M.n : 0), '', M && M.first ? `depuis le ${esc(fdt(M.first))}` : 'au prochain import de la VL06O'], ['Intervalles mesurés', n0(ints.length), '', gaps.length ? `écart moyen ${nf1.format(sum(gaps, x => x) / gaps.length)} h entre imports` : '—'],
+    ['Livraisons observées', n0(R.n), '', `${n0(R.nPos)} en retard · ${n0(R.pending)} en attente d’échéance`], ['Conseil', '3–4', 'imports / jour', 'plus c’est régulier, plus l’app apprend vite']]);
+  const row = (lab, g) => `<tr><td>${lab}</td><td class="num">${n0(g.cad0)}</td><td class="num"><b>${n0(g.cad)}</b> <small class="muted">± ${n0(g.sd)}</small></td><td>${certBar(g.cert)}</td><td class="num"><b>${n0(g.app)}</b></td><td class="num">${nf1.format(g.obsH)} h</td></tr>`;
+  const cad = `<table class="t"><thead><tr><th>Circuit</th><th class="num">Paramètres</th><th class="num">Apprise</th><th>Certitude</th><th class="num">Appliquée</th><th class="num">Travail observé</th></tr></thead><tbody>
+      ${ML_G.map(g => row(`Picking · ${ML_GROUPS[g]} <small class="muted">colis/h</small>`, C.groups[g])).join('')}${row('Sortie SILO <small class="muted">pal/h</small>', C.silo)}</tbody></table>
+    <p class="hint">${C.pickOn ? '<b>Appliquées</b> au picking : elles remplacent le rendement global appris.' : `Picking : appliquées à partir de ${ML_MIN_INTS} intervalles mesurés (${C.nInts} pour l’instant) ; d’ici là, le rendement global reste utilisé.`} ${C.siloOn ? '<b>Appliquée</b> au SILO.' : `SILO : ${C.nIntsS}/${ML_MIN_INTS} intervalles.`} Appliquée = Paramètres + (apprise − Paramètres) × certitude.</p>
+    ${Object.keys(C.teams).length ? h3('Efficacité par équipe', 'Travail fait (aux cadences apprises) ÷ heures de l’équipe, sur les intervalles où une seule équipe travaillait. 100 % = l’équipe tient les cadences apprises. Information, pas encore appliquée au calcul.') + table('mlT', [{ k: 'nom', label: 'Équipe' }, { k: 'f', label: 'Efficacité', num: true, fmt: pct }, { k: 'n', label: 'Intervalles', num: true, fmt: n0 }], Object.entries(C.teams).map(([nom, o]) => ({ nom, f: o.f, n: o.n }))) : ''}`;
+  const P = projection(), risky = R.ready && P ? P.items.filter(i => !i.flex).map(i => Object.assign({ r: mlRiskOf(i.liv) }, i)).filter(i => i.r).sort((a, b) => b.r.p - a.r.p).slice(0, 12) : [];
+  const risk = !R.ready ? `<p>En apprentissage : <b>${n0(R.n)}</b> / ${R.need.n} observations de livraisons dont l’échéance est passée, <b>${n0(R.nPos)}</b> / ${R.need.pos} retards observés. Le modèle s’entraîne tout seul dès que c’est atteint.</p>`
+    : `${R.test ? mini([['Fiabilité (score de Brier)', nf2.format(R.test.brier), '', `0 = parfait · sur ${R.test.n} observations récentes`], ['Sans modèle', nf2.format(Math.min(R.test.brierBase, R.test.brierVerdict)), '', `meilleur entre « taux moyen » (${nf2.format(R.test.brierBase)}) et « verdict actuel » (${nf2.format(R.test.brierVerdict)})`], ['Utilisé', R.useful ? 'oui' : 'non', '', R.useful ? 'il fait mieux que le calcul seul' : 'pas encore meilleur que le calcul seul']]) : ''}
+      ${R.test ? h3('Calibration', 'Quand le modèle annonce un risque dans cette tranche, combien de livraisons étaient vraiment en retard (sur les observations récentes, non utilisées pour apprendre).') + table('mlC', [{ k: 'a', label: 'Risque annoncé', html: r => `${pct(r.a)}–${pct(Math.min(1, r.b))}` }, { k: 'n', label: 'Observations', num: true, fmt: n0 }, { k: 'p', label: 'Annoncé en moyenne', num: true, html: r => r.p == null ? '—' : pct(r.p) }, { k: 'obs', label: 'Vraiment en retard', num: true, html: r => r.obs == null ? '—' : pct(r.obs) }], R.test.bins) : ''}
+      ${h3('Poids appris', 'Effet de chaque facteur sur le risque (variables centrées-réduites : poids positif = le risque monte quand le facteur augmente).')}${table('mlW', [{ k: 'lab', label: 'Facteur' }, { k: 'w', label: 'Poids', num: true, html: r => `<b class="${r.w > 0 ? 't-crit' : 't-good'}">${r.w > 0 ? '+' : ''}${nf2.format(r.w)}</b>` }], ML_FEAT.map((lab, j) => ({ lab, w: R.model.beta[j] })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)))}
+      ${risky.length ? h3('Livraisons les plus à risque maintenant') + table('mlR', [{ k: 'liv', label: 'Livraison', html: i => `<button class="linkbtn" data-detail="liv|${esc(i.liv)}">${esc(i.liv)}</button>` }, { k: 'nom', label: 'Client', cls: 'wrap' }, { k: 'dl', label: 'Échéance', fmt: fdt }, { k: 'p', label: 'Risque', num: true, sv: i => i.r.p, html: i => riskBadge(i.r.p) }, { k: 'why', label: 'Pourquoi', cls: 'wrap', html: i => esc(i.r.up.map(x => x.lab).join(' · ') || '—') }], risky) : ''}`;
+  return `<section class="card glass"><h2>Historique des imports</h2>${hist}<div class="row" style="gap:10px;align-items:center"><label class="row" style="gap:6px">Apprentissage des cadences <select class="inp" data-mlmode style="width:auto;padding:4px 8px"><option value="auto"${st.mlMode !== 'off' ? ' selected' : ''}>appliqué automatiquement</option><option value="off"${st.mlMode === 'off' ? ' selected' : ''}>affiché seulement</option></select></label><button class="btn sm" data-libgo="cadml">${icon('book')} Comment c’est calculé</button></div></section>
+    <section class="card glass"><h2>Cadences réelles</h2>${cad}</section>
+    <section class="card glass"><div class="card-head"><h2>Risque de retard</h2><button class="btn sm" data-libgo="risque">${icon('book')} Comment c’est calculé</button></div>${risk}</section>`;
+}
+const riskBadge = p => badge(`${Math.round(p * 100)} %`, p >= .5 ? 'b-crit' : p >= .25 ? 'b-warn' : 'b-good');
+function shiftXlsx() {
+  const J = S.shifts || { events: [] }, wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(J.events.map(e => ({ 'Vu le': fdt(e.at), Livraison: e.liv, Client: e.nom, Transporteur: e.transp, Circuit: e.circuit, Type: SHIFT_T[e.type][0], Avant: e.from, Après: e.to, 'Écart (jours)': e.type === 'heure' ? '' : shiftDays(e), 'Écart (heures)': e.type === 'heure' ? shiftDays(e) * 24 : '' }))), 'Décalages');
+  XLSX.writeFile(wb, `Flux_decalages_${today()}.xlsx`);
+}
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-shf]'); if (s) { const [k, v] = s.dataset.shf.split('|'); S.ui.sh = Object.assign({}, S.ui.sh, { [k]: k === 'd' ? +v : v }); render(); return; }
+  const g = e.target.closest('[data-libgo]'); if (g) { S.ui.lib = Object.assign({}, S.ui.lib, { id: g.dataset.libgo }); S.ui.tab = 'lib'; S.ui.modal = null; render(); window.scrollTo({ top: 0 }); return; }
+  if (e.target.closest('[data-act="shf-xlsx"]')) shiftXlsx();
+});
+document.addEventListener('change', e => { if (e.target.matches('[data-mlmode]')) { S.settings.mlMode = e.target.value; save('settings'); prepCache = null; render(); } });
+// ---------- fiches de la bibliothèque ----------
+LIB.push(
+  { id: 'historique', g: 'Apprentissage', t: 'Historique des imports', f: () => {
+    const M = S.mlHist, x = M && M.ints[M.ints.length - 1];
+    return `<p>À chaque import de la VL06O, l’app compare les postes à faire avec ceux de l’import précédent. Un poste qui n’est plus à faire a été fait pendant l’intervalle (ou sa livraison est partie). L’app note, par intervalle, les colis faits par circuit, les palettes SILO sorties et les heures d’équipe de l’intervalle.</p>` +
+      fx(`Fait(circuit)   = Σ colis picking des postes à faire à l'import précédent et plus à faire maintenant
+                + postes de livraisons apparues ET finies entre les deux imports
+Heures équipe   = Capacité(import précédent → import actuel)        (voir « Capacité des équipes »)
+Intervalle gardé si : écart ≤ ${GAP_MAX / H} h  et  heures d'équipe > 0
+Équipe occupée jusqu'au bout = il restait du travail à l'import actuel  (sinon l'intervalle n'est pas utilisé pour les cadences)
+Photo risque    = pour chaque livraison à préparer, ses caractéristiques au dernier import de la journée
+Conservation    = ${ML_KEEP / 864e5} jours`) +
+      libEx(x ? fx(`Dernier intervalle : ${fdt(x.from)} → ${fdt(x.to)}
+Fait            : Entrepôt ${n0(x.c.E)} colis · Export ${n0(x.c.X)} colis · MDD ${n0(x.c.M)} colis · SILO ${n0(x.pal)} pal
+Heures équipe   : préparateurs ${nf2.format(x.hP)} h · cariste SILO ${nf2.format(x.hS)} h
+Occupée jusqu'au bout : picking ${x.satP ? 'oui' : 'non'} · SILO ${x.satS ? 'oui' : 'non'}
+${M.n} imports enregistrés · ${M.ints.length} intervalles`) : `<p class="muted">L’historique démarre au prochain import de la VL06O (il faut deux imports pour un premier intervalle).</p>`) + libSee([['learn', 'Apprentissage']]); } },
+  { id: 'decalages', g: 'Apprentissage', t: 'Journal des décalages', f: () => {
+    const J = S.shifts, e = J && J.events[J.events.length - 1];
+    return `<p>À chaque import, l’app garde pour chaque livraison sa date VL06O, son heure LIKP (si elle est du même jour) et sa date d’affrètement, et compare avec la fois précédente.</p>` +
+      fx(`Date VL06O changée        = Date VL06O(précédente) ≠ Date VL06O(actuelle)
+Heure LIKP changée        = même date, Heure LIKP(précédente) ≠ Heure LIKP(actuelle)
+Décalée après l'affrètement = Date Enl affrètement ≠ Date VL06O          (noté une seule fois par couple de dates)
+Écart                     = date après − date avant (en jours ; en heures pour une heure LIKP)
+Par client / transporteur = nombre de décalages, livraisons concernées, écart moyen`) +
+      libEx(e ? `<p>Dernier décalage vu le ${esc(fdt(e.at))} : livraison <b>${esc(e.liv)}</b> ${esc(e.nom)}, ${esc(SHIFT_T[e.type][0].toLowerCase())} : ${esc(shiftLbl(e))}. ${J.events.length} décalages dans le journal.</p>` : `<p class="muted">Le journal se remplit à partir du prochain import.</p>`) + libSee([['shift', 'Décalages']]); } },
+  { id: 'cadml', g: 'Apprentissage', t: 'Cadences réelles apprises', f: () => {
+    const C = mlCadence();
+    return `<p>On ne sait pas qui a préparé quoi, mais on sait, pour chaque intervalle entre deux imports, combien de colis de chaque circuit ont été faits et combien d’heures l’équipe avait. On cherche les cadences qui expliquent le mieux toutes ces mesures à la fois (moindres carrés), en partant des cadences des Paramètres.</p>` +
+      fx(`Pour chaque intervalle i (équipe occupée jusqu'au bout) :
+    colis Entrepôt(i) × h_E  +  colis Export(i) × h_X  +  colis MDD(i) × h_M   ≈   heures préparateurs(i)
+    h = heures par colis = 1 / cadence
+
+On minimise   Σ poids(i) × (écart(i))²  +  a priori
+    poids(i)  = 0,5 ^ (âge de la mesure / 21 jours)          les mesures récentes comptent plus
+    a priori  = l'équivalent de ${ML_PRIOR_H} h de travail à la cadence des Paramètres, pour chaque circuit
+                → avec peu de mesures la cadence reste proche des Paramètres, puis elle suit le réel
+Incertitude (±) = écart-type de l'estimation (résidus × inverse de la matrice des moindres carrés)
+Certitude     = (1 − 2,5 × incertitude relative) × (1 − e^(−heures observées / 20))
+Appliquée     = Paramètres + (apprise − Paramètres) × certitude,  dès ${ML_MIN_INTS} intervalles mesurés
+SILO          : même calcul à une variable (palettes × h ≈ heures cariste)`) +
+      libEx(fx(ML_G.map(g => { const x = C.groups[g]; return `${ML_GROUPS[g].padEnd(36)} Paramètres ${String(n0(x.cad0)).padStart(5)} · apprise ${String(n0(x.cad)).padStart(5)} ± ${n0(x.sd)} · certitude ${pct(x.cert)} → appliquée ${n0(x.app)}`; }).join('\n') + `\n${'Sortie SILO (pal/h)'.padEnd(36)} Paramètres ${String(n0(C.silo.cad0)).padStart(5)} · apprise ${String(n0(C.silo.cad)).padStart(5)} ± ${nf1.format(C.silo.sd)} · certitude ${pct(C.silo.cert)} → appliquée ${n0(C.silo.app)}\n${C.nInts} intervalles picking · ${C.nIntsS} SILO · ${C.pickOn ? 'appliqué au picking' : 'pas encore appliqué au picking'}`)) + libSee([['learn', 'Apprentissage']]); } },
+  { id: 'risque', g: 'Apprentissage', t: 'Risque de retard', f: () => {
+    const R = mlRisk();
+    return `<p>Pour chaque livraison passée, l’app sait si elle était encore à préparer au premier import après son échéance (en retard) ou non. Elle apprend quelles situations mènent au retard, puis donne une probabilité pour les livraisons à venir. C’est une <b>régression logistique</b> : chaque facteur a un poids lisible.</p>` +
+      fx(`Risque = 1 / (1 + e^−(b + Σ poids(j) × facteur_centré_réduit(j)))
+Facteurs : ${ML_FEAT.join(' · ')}
+Apprentissage : moindres carrés logistiques avec pénalité (évite les poids extrêmes) ;
+               chaque livraison compte pour 1, même si elle a été observée plusieurs jours
+Étiquette     : en retard = encore des postes à faire au 1er import après l'échéance (si cet import a lieu dans les 12 h)
+Contrôle      : appris sur les 70 % d'observations les plus anciennes, mesuré sur les 30 % récentes
+               score de Brier = moyenne de (risque annoncé − réalité)²  ·  comparé au taux moyen et au verdict actuel
+Utilisé       : seulement s'il fait mieux que les deux. Démarre à 40 observations dont ${6} retards`) +
+      libEx(R.ready ? `<p>${n0(R.n)} observations, ${n0(R.nPos)} retards (${pct(R.rate)}). ${R.test ? `Brier ${nf2.format(R.test.brier)} contre ${nf2.format(Math.min(R.test.brierBase, R.test.brierVerdict))} sans modèle : ${R.useful ? 'utilisé' : 'pas encore utilisé'}.` : 'Pas encore assez d’observations récentes pour le contrôle.'}</p>` : `<p>En apprentissage : ${n0(R.n)}/40 observations, ${n0(R.nPos)}/6 retards.</p>`) + libSee([['learn', 'Apprentissage']]); } },
+);
 
 // ============================================================
 //   ÉCRAN ATELIER (plein écran, gros chiffres, rafraîchi automatiquement)
@@ -5116,8 +5410,8 @@ document.addEventListener('change', e => { if (e.target.matches('[data-density]'
   try { const th = localStorage.getItem('flux-theme'); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
   try { const u = JSON.parse(localStorage.getItem('flux-ui') || '{}'); if (u.tab && TITLES[u.tab]) S.ui.tab = u.tab; if (u.prepView) S.ui.prepView = u.prepView; } catch (e) {}
   S.ui.week = isoWeek(today());
-  const [settings, refd, prep, affret, rapat, sst, prepHist, likp, nav] = await Promise.all(['settings', 'ref', 'prep', 'affret', 'rapat', 'sst', 'prepHist', 'likp', 'nav'].map(k => DB.get(k)));
-  if (nav) S.nav = nav;
+  const [settings, refd, prep, affret, rapat, sst, prepHist, likp, nav, mlHist, shifts] = await Promise.all(['settings', 'ref', 'prep', 'affret', 'rapat', 'sst', 'prepHist', 'likp', 'nav', 'mlHist', 'shifts'].map(k => DB.get(k)));
+  if (nav) S.nav = nav; if (mlHist) S.mlHist = mlHist; if (shifts) S.shifts = shifts;
   if (prepHist) S.prepHist = prepHist; if (likp) S.likp = likp;
   if (settings) S.settings = Object.assign(structuredClone(DEFAULT_SETTINGS), settings);
   if (!(S.settings.settingsV >= 2)) { S.settings.prepDelai = 0; S.settings.likpDefaut = '12:00'; S.settings.settingsV = 2; save('settings'); }   // v1.13 : règle « la veille » trop pessimiste
