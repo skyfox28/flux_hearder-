@@ -125,6 +125,14 @@ Une seule lecture, de haut en bas :
 
 **Barre du haut sur une ligne :** titre, semaine, sauvegarde, recherche, et un menu ⋯ (écran atelier, thème, Purger).
 
+## Bibliothèque technique
+
+Onglet **Bibliothèque** (groupe Données) : le but est de prouver chaque chiffre sans lire le code.
+
+- **Fiches** (Données, Préparation, Quais) : pour chaque calcul, ce qu'il fait, les fichiers et colonnes lus, la formule écrite comme dans Excel, les réglages actuels, un **exemple calculé sur vos données** (par exemple : 134 colis ÷ UQ/PAL 112 → 1 palette SILO, 22 colis picking) et l'onglet où le voir.
+- **Vérifier une livraison** : saisir un numéro (ou cliquer « Voir le calcul pas à pas » dans la fiche d'une livraison) déroule tout le calcul : postes et statuts, jour de chargement (VL06O / affrètement), échéance et sa règle, place dans la file avec le cumul, heures d'équipe disponibles jusqu'à l'échéance (tableau par équipe), verdict et fin estimée.
+- **Excel avec formules** : un classeur où les calculs sont refaits par des formules visibles dans les cellules. Feuille *Postes* : `ARRONDI.INF(colis/UQ_PAL)`, colis picking, cadence du circuit (lue dans la feuille *Paramètres*), heures, fait/pas fait, restes, avec à côté les valeurs de l'app pour comparer. Feuille *Synthèse* : restes par jour en `SOMME.SI.ENS`. Les heures de l'Excel sont théoriques (cadence des Paramètres) ; l'app y applique ensuite le rendement appris.
+
 ## Date d'une livraison
 
 La date de référence d'une livraison est sa **date de chargement dans la VL06O**. Beaucoup de livraisons sont décalées après l'affrètement initial : dès qu'une livraison figure dans la VL06O, elle est comptée à cette date partout (sorties par jour, quai d'expédition, vue jour, matrice, intercos, alertes). La date de la base affrètement ne sert que pour les livraisons absentes de la VL06O (déjà parties). Une heure LIKP dont la date ne correspond plus à la VL06O est ignorée (échéance estimée).

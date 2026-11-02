@@ -993,6 +993,24 @@ tr.st-prog .tv2-st{background:rgba(92,184,255,.18);color:var(--acc)}
 .tv2-src .btn{padding:6px 12px;font-size:13px}
 .tv2-r{white-space:nowrap;font-size:17px;color:var(--t2)}
 @media (max-width:1200px){.tv2{height:auto;min-height:100vh}.tv2-tiles{grid-template-columns:repeat(2,1fr)}.tv2-slots,.tv2-boards{grid-template-columns:1fr}.tv2-top{grid-template-columns:1fr auto}.tv2-team{grid-column:1/-1;order:3}}
+/* ===== bibliothèque technique ===== */
+.lib-top{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between} .lib-top .hint{max-width:760px;margin:4px 0 0}
+.lib-tools{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap} .lib-chk{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--text-2);font-weight:600} .lib-chk .inp{width:170px}
+.lib-grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
+.lib-nav{position:sticky;top:18px;display:flex;flex-direction:column;gap:2px;padding:14px!important} .lib-nav .inp{margin-bottom:8px}
+.lib-g{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin:10px 8px 4px}
+.lib-it{all:unset;cursor:pointer;padding:7px 10px;border-radius:10px;font-size:14px;color:var(--text-1)} .lib-it:hover{background:var(--row-hover)} .lib-it.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+.lib-body{min-height:60vh} .lib-body h2{margin-top:0} .lib-body p{line-height:1.55;max-width:900px}
+.lib-fx{margin:12px 0;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--text-1) 6%,var(--plate,transparent));border:1px solid var(--glass-border);font:13.5px/1.6 "Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;white-space:pre-wrap;overflow-x:auto;color:var(--text-1)}
+.lib-set{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0} .lib-set span{display:flex;flex-direction:column;padding:6px 12px;border-radius:10px;background:var(--glass-soft);border:1px solid var(--glass-border)} .lib-set em{font-style:normal;font-size:11.5px;color:var(--text-3)} .lib-set b{font-size:14px}
+.lib-ex{margin:14px 0;padding:12px 16px;border-radius:12px;border-left:4px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)} .lib-ex-h{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.lib-ex .lib-fx{background:var(--plate,var(--glass-soft))}
+.lib-see{font-size:13px;color:var(--text-2)} .lib-ul{margin:4px 0;padding-left:18px;line-height:1.6}
+table.lib-src,table.lib-calc{font-size:13px;margin:10px 0} table.lib-src code{font-size:12.5px}
+tr.lib-done td{color:var(--text-3)}
+.lib-trace-h{font-size:17px;margin-bottom:10px} .lib-step{padding:10px 0;border-top:1px solid var(--glass-border)} .lib-step h4{margin:0 0 6px;font-size:15px}
+@media (max-width:900px){.lib-grid{grid-template-columns:1fr}.lib-nav{position:static}}
+.lib-intro{margin:0;max-width:820px;line-height:1.55;color:var(--text-2)} .lib-more summary{cursor:pointer;font-weight:600;padding:6px 0}
 </style>
 </head>
 <body>
@@ -1157,9 +1175,10 @@ const SPLASH = (() => {
    ============================================================ */
 
 // ---------- Version (à incrémenter à chaque modification de l'app) ----------
-const APP_VERSION = '1.43.1';
+const APP_VERSION = '1.44.0';
 const APP_AUTHOR = 'Galaad Poivey';
 const CHANGELOG = [
+  ['1.44.0', '02/11/2026', 'Nouvel onglet Bibliothèque technique : pour chaque chiffre, sa source (fichier, colonne), sa formule, les réglages utilisés et un exemple calculé sur vos données ; « Vérifier une livraison » déroule tout le calcul pas à pas (postes, jour, échéance, place dans la file, heures disponibles, verdict) ; export Excel avec les formules dans les cellules (postes, synthèse par jour, paramètres). Bouton « Voir le calcul pas à pas » dans la fiche d’une livraison.'],
   ['1.43.1', '02/11/2026', 'Tableau de bord : « À traiter » retiré. Les lignes VL06O sans fiche article (non comptées) sont signalées dans le bandeau d’état des données.'],
   ['1.43.0', '02/11/2026', 'Date d’une livraison = date de chargement de la VL06O dès qu’elle y figure (l’affrètement initial ne sert plus que pour les livraisons déjà parties) ; une heure LIKP d’une autre date est ignorée. Tableau de bord : les cartes Aujourd’hui / Prochain jour / Ensuite passent avant « À traiter ».'],
   ['1.42.2', '19/10/2026', 'Picking affiché en colis : jauge de la vue jour, carte du jour du tableau de bord et détail Picking donnent d’abord les colis à faire, les heures en détail (la couleur de la jauge reste la charge face à la capacité des préparateurs).'],
@@ -1225,6 +1244,7 @@ const CHANGELOG = [
 
 // ---------- Icônes ----------
 const IC = {
+  book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/>',
   dash:'<path d="M3 13h8V3H3zM13 21h8v-8h-8zM3 21h8v-6H3zM13 3v8h8V3z"/>',
   prep:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   out:'<path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
@@ -1825,6 +1845,7 @@ const TABS = [
   ['sst', 'Réceptions SST', 'sst', 'Flux'],
   ['src', 'Sources', 'upload', 'Données'],
   ['set', 'Paramètres', 'set', 'Données'],
+  ['lib', 'Bibliothèque', 'book', 'Données'],
 ];
 // Fraîcheur des sources (vert < 12 h, orange plus ancien, gris absent) — clic = onglet concerné
 function renderSources() {
@@ -4018,6 +4039,7 @@ const TITLES = {
   sst: ['Réceptions sous-traitants', 'Planning de réception'],
   nav: ['Navettes usines', 'Navettes en cours (dernière VL06I)'],
   set: ['Paramètres', 'Cadences, référentiels et sauvegarde'],
+  lib: ['Bibliothèque technique', 'Comment chaque chiffre est calculé, avec vos données'],
 };
 function render() {
   const { y, w } = S.ui.week; const mon = mondayOf(y, w);
@@ -4028,7 +4050,7 @@ function render() {
   renderNav();
   renderSources();
   $('#footVer').textContent = 'v' + APP_VERSION;
-  const v = { src: viewSources, dash: viewDash, prep: viewPrep, out: viewOut, interco: viewInterco, rapat: viewRapat, nav: viewNav, sst: viewSST, set: viewSettings }[S.ui.tab];
+  const v = { src: viewSources, dash: viewDash, prep: viewPrep, out: viewOut, interco: viewInterco, rapat: viewRapat, nav: viewNav, sst: viewSST, set: viewSettings, lib: viewLib }[S.ui.tab];
   try { $('#view').innerHTML = v(); tidyHints($('#view')); } catch (err) { console.error(err); $('#view').innerHTML = `<section class="card glass"><div class="empty"><b>Erreur d’affichage</b>${esc(err.message)}</div></section>`; }
   renderModal();
   const stored = { tab: S.ui.tab, prepView: S.ui.prepView };
@@ -4673,7 +4695,7 @@ DETAILS.liv = (d, liv) => {
   if (!l && !a) return { title: `Livraison ${esc(liv)}`, body: none('Livraison introuvable dans la VL06O et la base affrètement.') };
   const dk = P ? dockSim(P).rows.find(r => r.liv === liv) : null;
   return { title: `Livraison ${esc(liv)}`, sub: esc((l || a).nom || ''), body:
-    mini([['Chargement', esc(fdateL((likpOf(liv) || {}).d || l?.dc || a?.date)), '', si ? siLbl(si) : 'sans créneau'], ['Préparation', l ? PREP_LABEL[l.prep][0] : 'expédiée', '', l ? `${n0(l.palSilo)} pal SILO · ${n0(l.colisPick)} colis picking` : 'absente de la VL06O'],
+    `<div class="row noprint" style="justify-content:flex-end;margin:-6px 0 10px"><button class="btn sm" data-libtrace="${esc(liv)}">${icon('book')} Voir le calcul pas à pas</button></div>` + mini([['Chargement', esc(fdateL((likpOf(liv) || {}).d || l?.dc || a?.date)), '', si ? siLbl(si) : 'sans créneau'], ['Préparation', l ? PREP_LABEL[l.prep][0] : 'expédiée', '', l ? `${n0(l.palSilo)} pal SILO · ${n0(l.colisPick)} colis picking` : 'absente de la VL06O'],
       ['Transporteur', a ? esc(transpName(a.transp)) : '—', '', a ? `${n0(a.pal)} pal · ${n0(a.blocs)} blocs` : 'pas encore affrétée'], (() => { const t = livRest(liv); return ['Temps restant', t && t.h > 1 / 120 ? dur(t.h) : (l && l.prep === 'C' ? 'terminée' : '—'), '', t && t.h > 1 / 120 ? restDet(t) : '']; })(),
       ['Fin estimée', it && (it.finP || it.finS) ? esc(new Date(Math.max(it.finP || 0, it.finS || 0)).toTimeString().slice(0, 5)) : '—', '', it ? `échéance ${esc(fdt(it.dl))}${livRest(liv)?.marge != null ? ` · ${livRest(liv).marge < 0 ? 'retard' : 'marge'} ${dur(Math.abs(livRest(liv).marge))}` : ''}` : ''],
       ['Quai expédition', dk ? n0(dk.pal) : '—', dk ? 'blocs' : '', dk ? `départ ${esc(fdt(dk.dep))}` : '']]) +
@@ -4737,6 +4759,247 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowUp') { e.preventDefault(); QK.sel = Math.max(0, QK.sel - 1); qkPaint(); }
   else if (e.key === 'Enter') { e.preventDefault(); qkGo(QK.sel); }
 }, true);
+
+// ============================================================
+//   BIBLIOTHÈQUE TECHNIQUE : chaque chiffre, sa source et sa formule
+//   - fiches : en bref · sources (fichier, colonne) · formule · réglages actuels · exemple sur vos données · où le voir
+//   - « Vérifier une livraison » : le calcul complet d'une livraison, pas à pas, avec les vrais chiffres
+//   - export Excel : postes, synthèse et paramètres avec les FORMULES dans les cellules (on clique, on lit)
+// ============================================================
+const fx = s => `<pre class="lib-fx">${s}</pre>`;
+const libSrc = rows => `<table class="t lib-src"><thead><tr><th>Fichier</th><th>Colonne</th><th>Utilisée pour</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td><td><code>${r[1]}</code></td><td>${r[2]}</td></tr>`).join('')}</tbody></table>`;
+const libSet = rows => `<div class="lib-set">${rows.map(([l, v]) => `<span><em>${l}</em><b>${v}</b></span>`).join('')}</div>`;
+const libEx = html => `<div class="lib-ex"><div class="lib-ex-h">Exemple sur vos données${S.prep ? ` · VL06O du ${esc(fdt(snapTs()))}` : ''}</div>${html}</div>`;
+const libSee = links => `<p class="lib-see">Où le voir : ${links.map(([t, lab]) => `<button class="linkbtn" data-gotab="${t}">${lab}</button>`).join(' · ')}</p>`;
+const libNo = () => `<p class="muted">Importez une VL06O pour voir l’exemple sur vos données.</p>`;
+// détail de la capacité d'une équipe entre deux instants (pour montrer le calcul)
+function capaDetail(key, fromTs, toTs) {
+  const out = []; if (!(toTs > fromTs)) return out;
+  let iso = isoLocal(new Date(fromTs - 24 * H)); const endIso = isoLocal(new Date(toTs));
+  for (let n = 0; n < 60 && iso <= endIso; n++, iso = addDays(iso, 1)) {
+    if (!workDay(iso)) continue;
+    for (const e of teams(key)) { const st = dayStartTs(iso) + hm(e.debut) * H, en = st + teamDur(e) * H, a = Math.max(st, fromTs), b = Math.min(en, toTs);
+      if (b > a) out.push({ iso, nom: e.nom, a, b, h: (b - a) / H, prep: num(e.prep), tot: (b - a) / H * num(e.prep) }); }
+  }
+  return out;
+}
+const capaTable = segs => segs.length ? `<table class="t lib-calc"><thead><tr><th>Jour</th><th>Équipe</th><th>De</th><th>À</th><th class="num">Durée</th><th class="num">Personnes</th><th class="num">Heures</th></tr></thead><tbody>${segs.map(x => `<tr><td>${esc(fdateL(x.iso))}</td><td>${esc(x.nom)}</td><td>${esc(fdt(x.a))}</td><td>${esc(fdt(x.b))}</td><td class="num">${hr(x.h)}</td><td class="num">× ${n0(x.prep)}</td><td class="num"><b>${hr(x.tot)}</b></td></tr>`).join('')}<tr class="tot"><td colspan="6">Total</td><td class="num">${hr(sum(segs, x => x.tot))}</td></tr></tbody></table>` : '<p class="muted">Aucune heure d’équipe sur cet intervalle.</p>';
+// échéance d'une livraison, expliquée
+function deadlineWhy(liv, nom, D, it) {
+  if (it && it.flex) return `Export WTS : pas d’horaire, date souple → échéance = fin du jour de chargement (${esc(fdt(it.dl))}), préparé après les chargements à heure fixe, jamais compté en retard.`;
+  if (it && it.report) return `Reliquat (commande du ${esc(fdate(it.dcOrig))} pas finie) → échéance du jour de l’extraction : ${esc(fdt(it.dl))}.`;
+  const si = slotInfo(liv, nom), mg = num(S.settings.likpMarge);
+  if (si) { const base = si.ref === 1 ? si.end : si.start;
+    return `${si.src === 'client' ? `Créneau fixe client « ${esc(si.name)} » ${esc(si.start)}–${esc(si.end)} (Paramètres)` : `Heure LIKP ${esc(si.start)} → créneau ${esc(si.start)}–${esc(si.end)}`} · calé sur le ${si.ref === 1 ? 'fin' : 'début'} du créneau : ${esc(fdateL(D))} ${esc(base)} − ${mg} min = <b>${esc(fdt(dayStartTs(D) + hm(base) * H - mg * 60e3))}</b>`; }
+  const k = S.likp && S.likp.map[liv], v = vlDate(liv);
+  const why = k && v && k.d && k.d !== v ? ` (la LIKP la donne au ${esc(fdate(k.d))} : ligne périmée, ignorée)` : '';
+  return `Pas d’heure de chargement${why} → ${['jour même avant l’heure par défaut ' + esc(S.settings.likpDefaut || '12:00'), 'la veille au soir', 'fin du jour même'][+S.settings.prepDelai || 0]} (Paramètres) : <b>${esc(fdt(deadlineTs(D)))}</b>`;
+}
+// ---------- fiches ----------
+const LIB = [
+  { id: 'sources', g: 'Données', t: 'Ce que l’app lit dans les fichiers', f: () => {
+    const R = ref();
+    return `<p>L’app ne saisit rien elle-même : tout vient des fichiers SAP et des plannings. Chaque import remplace l’ancien. Les colonnes sont reconnues par leur <b>nom d’en-tête</b> ; l’ordre des colonnes n’a pas d’importance.</p>` +
+      libSrc([['VL06O (export Excel)', 'Livraison · Poste activité référ', 'identifier chaque ligne (livraison + poste)'], ['VL06O', 'Date de chargement', 'le jour de la livraison (référence)'], ['VL06O', 'Number of Packages', 'nombre de colis du poste'],
+        ['VL06O', 'Article', 'retrouver l’UQ/PAL dans le référentiel'], ['VL06O', 'Priorité livraison', 'le circuit (1 Entrepôt, 2 GMS, 3 Export, 4 Allotie, 6 MDD, 9 Interco)'], ['VL06O', 'Statut activité WM', 'fait / commencé / à faire, poste par poste'],
+        ['VL06O', 'Statut global prélèv', 'seulement si le statut WM est vide'], ['VL06O', 'Nom réceptionnaire · Ville', 'affichage, créneaux fixes clients'], ['Référentiel articles', 'UQ/PAL', 'colis par palette complète'],
+        ['LIKP (collage SAP)', 'LDDAT · LDUHR', 'date et heure de chargement'], ['Base affrètement', 'Date Enl · Transporteur · Palettes · Blocs', 'transporteur, palettes et blocs au sol (la date ne sert que si la livraison n’est plus dans la VL06O)'],
+        ['Planning SST', 'Date · Créneau · Palettes · Heure arrivée', 'camions entrants'], ['Rapatriements · Navettes (VL06I)', 'Date · Palettes', 'camions entrants']]) +
+      libEx(S.prep ? `<p>VL06O : <b>${n0(S.prep.rows.length)}</b> lignes, <b>${n0(new Set(S.prep.rows.map(r => r.liv)).size)}</b> livraisons, extraite le ${esc(fdt(snapTs()))}. Référentiel : <b>${n0(Object.keys(R.articles || {}).length)}</b> articles${S.ref && S.ref.date ? ` (mis à jour le ${esc(fdate(S.ref.date))})` : ' (référentiel intégré)'}. LIKP : ${S.likp ? `<b>${n0(Object.keys(S.likp.map).length)}</b> livraisons` : 'non importée'}. Affrètement : <b>${n0(Object.keys(S.affret.rows).length)}</b> livraisons.</p>` : libNo()) +
+      libSee([['src', 'Sources']]); } },
+  { id: 'statut', g: 'Données', t: 'Fait, commencé, à faire', f: () => {
+    const L = prepLines(), c = k => L.filter(l => l.st === k).length, mix = [...livIndex().values()].filter(l => l.prep === 'B').length;
+    const ex = (() => { const by = new Map(); for (const l of L) { if (!by.has(l.liv)) by.set(l.liv, []); by.get(l.liv).push(l); }
+      for (const [liv, ls] of by) if (ls.every(l => l.sgp === 'C') && ls.some(l => !l.done)) return { liv, ls }; return null; })();
+    return `<p>Un <b>poste</b> est fait quand son <b>statut activité WM</b> est à C. Le statut global de prélèvement est le même pour toute la livraison : il peut être à C alors que des postes restent en B, il ne sert donc que si le statut WM est vide. « Validat. prélèvement » n’est pas utilisé (on trouve des postes validés encore en B).</p>` +
+      fx(`Poste fait      = SI(Statut WM <> "" ; Statut WM = "C" ; Statut global = "C")
+Poste commencé  = Statut WM = "B"
+Livraison       = terminée si TOUS ses postes sont faits · non commencée si aucun poste n'a démarré · sinon en cours`) +
+      libEx(S.prep ? `<p>Postes : <b>${n0(c('C'))}</b> faits · <b>${n0(c('B'))}</b> commencés · <b>${n0(c('A'))}</b> à faire. Livraisons en cours : <b>${n0(mix)}</b>.</p>${ex ? `<p>Cas typique : livraison <b>${esc(ex.liv)}</b> (${esc(ex.ls[0].nom)}) — statut global C sur ses ${ex.ls.length} postes, mais statut WM ${esc(uniq(ex.ls.map(l => l.swm || '–')).join('/'))} : <b>${ex.ls.filter(l => !l.done).length} poste(s) pas faits</b>, donc pas prête.</p>` : ''}` : libNo()) +
+      libSee([['prep', 'Préparation']]); } },
+  { id: 'date', g: 'Données', t: 'Le jour d’une livraison', f: () => {
+    const moved = affRows().filter(r => r.dateAff), lk = S.likp ? Object.keys(S.likp.map).filter(l => likpOf(l) === null && vlDate(l)).length : 0, rel = prepLines().filter(l => l.report);
+    return `<p>Le jour de référence est la <b>date de chargement de la VL06O</b>. Les livraisons sont souvent décalées après l’affrètement initial : la date de la base affrètement ne sert que pour une livraison qui n’est plus dans la VL06O (déjà partie). Une heure LIKP d’une autre date que la VL06O est périmée et ignorée (il faut extraire la LIKP du nouveau jour).</p>` +
+      fx(`Jour livraison  = SI(dans VL06O ; Date de chargement VL06O ; Date Enl affrètement)
+Heure LIKP      = utilisée seulement si Date LIKP = Date de chargement VL06O
+Reliquat        = poste pas fait ET Date de chargement < jour de l'extraction  →  compté le jour de l'extraction`) +
+      libEx(S.prep ? `<p><b>${n0(moved.length)}</b> livraison(s) affrétée(s) à une autre date que la VL06O${moved.length ? ` (ex. ${moved.slice(0, 3).map(r => `${esc(r.liv)} : affrètement ${esc(fdate(r.dateAff))} → VL06O ${esc(fdate(r.date))}`).join(' · ')})` : ''}. <b>${n0(lk)}</b> heure(s) LIKP périmée(s) ignorée(s). <b>${n0(new Set(rel.map(l => l.liv)).size)}</b> livraison(s) en reliquat.</p>` : libNo()) +
+      libSee([['out', 'Expéditions'], ['prep', 'Préparation']]); } },
+  { id: 'palcolis', g: 'Préparation', t: 'Palettes SILO et colis picking', f: () => {
+    const l = prepLines().find(x => !x.noRef && x.palSilo > 0 && x.colisPick > 0);
+    return `<p>Chaque poste est coupé en deux : les <b>palettes complètes</b> sortent du SILO (magasin automatique), le reste est préparé en <b>picking</b>, colis par colis. C’est le calcul du fichier Excel d’origine.</p>` +
+      fx(`Pal SILO        = ARRONDI.INF(Nombre de colis / UQ_PAL ; 0)
+Colis SILO      = Pal SILO × UQ_PAL
+Colis picking   = Nombre de colis − Colis SILO
+Article sans UQ/PAL dans le référentiel → ni SILO ni picking (signalé dans le bandeau des données)`) +
+      libEx(l ? `<p>Livraison <b>${esc(l.liv)}</b> poste ${esc(String(l.poste))} · article ${esc(l.art)} ${esc(l.des)}</p>` + fx(`Nombre de colis = ${n0(l.pk)}     UQ_PAL = ${n0(l.uqpal)}
+Pal SILO        = ARRONDI.INF(${n0(l.pk)} / ${n0(l.uqpal)}) = ARRONDI.INF(${nf2.format(l.pk / l.uqpal)}) = ${n0(l.palSilo)}
+Colis SILO      = ${n0(l.palSilo)} × ${n0(l.uqpal)} = ${n0(l.colisSilo)}
+Colis picking   = ${n0(l.pk)} − ${n0(l.colisSilo)} = ${n0(l.colisPick)}`) : libNo()) +
+      libSee([['prep', 'Préparation (colonnes Pal SILO, Colis picking)']]); } },
+  { id: 'heures', g: 'Préparation', t: 'Heures de travail', f: () => {
+    const st = S.settings, l = prepLines().find(x => !x.noRef && x.palSilo > 0 && x.colisPick > 0);
+    return `<p>Les quantités deviennent des heures de travail <b>pour une personne</b>, avec les cadences des Paramètres. La cadence picking dépend du circuit (donné par la priorité de livraison).</p>` +
+      fx(`Heures SILO     = Pal SILO / cadence SILO
+Heures picking  = Colis picking / cadence du circuit
+                  Export → cadence Export · MDD → cadence MDD · autres (Entrepôt, GMS, Allotie, Interco) → cadence Entrepôt`) +
+      libSet([['Cadence SILO', `${n0(st.cadSilo)} pal/h`], ['Entrepôt', `${n0(st.cadEntrepot)} colis/h`], ['Export', `${n0(st.cadExport)} colis/h`], ['MDD', `${n0(st.cadMdd)} colis/h`]]) +
+      libEx(l ? `<p>Même poste : livraison ${esc(l.liv)} poste ${esc(String(l.poste))}, circuit <b>${esc(l.circuit)}</b></p>` + fx(`Heures SILO     = ${n0(l.palSilo)} / ${n0(st.cadSilo)} = ${nf2.format(l.hrSilo)} h  (${dur(l.hrSilo)})
+Heures picking  = ${n0(l.colisPick)} / ${n0(cadencePick(l.circuit))} = ${nf2.format(l.hrPick)} h  (${dur(l.hrPick)})`) : libNo()) +
+      libSee([['set', 'Paramètres (cadences)']]); } },
+  { id: 'capa', g: 'Préparation', t: 'Capacité des équipes', f: () => {
+    const at = snapTs(), P = projection(), r = P && P.rows[0];
+    return `<p>La capacité est le nombre d’heures de travail disponibles : <b>personnes × durée</b> de chaque équipe, sur les jours travaillés. Le SILO est un magasin automatique : <b>1 cariste par poste</b> ouvert (entrée et sortie), seule la cadence change.</p>` +
+      fx(`Capacité picking entre deux instants = Σ (heures de l'équipe dans l'intervalle × nombre de préparateurs)
+Capacité SILO                        = Σ (heures de l'équipe dans l'intervalle × 1 cariste)
+Capacité appliquée                   = Capacité × rendement appliqué (voir « Rendement appris »)`) +
+      libSet([['Préparateurs', esc(teamsLbl()) || '—'], ['Caristes sortie SILO', esc(siloLbl()) || '—'], ['Jours travaillés', DAYS.filter((d, i) => (S.settings.joursTrav || [])[i]).map(d => d.slice(0, 3) + '.').join(' ')]]) +
+      libEx(r ? `<p>De l’extraction (${esc(fdt(at))}) à la dernière échéance du ${esc(fdateL(r.D))} (${esc(fdt(r.dl))}), préparateurs :</p>${capaTable(capaDetail('equipes', at, r.dl))}<p>× rendement appliqué ${pct(P.effP)} = <b>${hr(capaBetween('equipes', at, r.dl) * P.effP)}</b> disponibles.</p>` : libNo()) +
+      libSee([['set', 'Paramètres (équipes)']]); } },
+  { id: 'echeance', g: 'Préparation', t: 'L’échéance d’une livraison', f: () => {
+    const st = S.settings, P = projection(), its = P ? P.items : [], ex = [its.find(i => i.hasT && slotInfo(i.liv, i.nom)?.src === 'client'), its.find(i => i.hasT && slotInfo(i.liv, i.nom)?.src === 'likp'), its.find(i => !i.hasT && !i.flex && !i.report), its.find(i => i.flex)].filter(Boolean);
+    return `<p>L’échéance est l’heure à laquelle la préparation doit être <b>finie</b>. La première règle qui s’applique gagne :</p>` +
+      fx(`1. Créneau fixe client (Paramètres, ex. Plateforme 38 6h–8h)   → début (ou fin) du créneau − marge
+2. Heure LIKP du même jour que la VL06O (créneau de ${num(st.likpSlot)} h)  → début (ou fin) du créneau − marge
+3. Export WTS (pas d'horaire, date souple)                    → fin du jour, jamais en retard
+4. Pas d'heure                                                → ${['jour même avant ' + (st.likpDefaut || '12:00'), 'veille au soir', 'fin du jour même'][+st.prepDelai || 0]}
+   Reliquat d'un jour passé                                   → échéance du jour de l'extraction`) +
+      libSet([['Marge', `${num(st.likpMarge)} min`], ['Calé sur', +st.likpRef === 1 ? 'la fin du créneau' : 'le début du créneau'], ['Heure par défaut', esc(st.likpDefaut || '12:00')]]) +
+      libEx(ex.length ? `<ul class="lib-ul">${ex.map(i => `<li><b>${esc(i.liv)}</b> ${esc(i.nom)} : ${deadlineWhy(i.liv, i.nom, i.D, i)}</li>`).join('')}</ul>` : libNo()) +
+      libSee([['set', 'Paramètres (créneaux)'], ['prep', 'Préparation (colonne Échéance)']]); } },
+  { id: 'file', g: 'Préparation', t: 'File, fin estimée et verdict', f: () => {
+    const P = projection(), it = P && (P.items.find(i => !i.flex && i.rP > 0 && i.cumP > 2) || P.items[0]);
+    return `<p>Toutes les livraisons pas finies forment <b>une seule file</b> (même équipe pour tous les circuits), triée par échéance. Le travail se cumule dans cet ordre ; on le compare aux heures d’équipe disponibles entre l’extraction et l’échéance de chaque livraison.</p>` +
+      fx(`Ordre           = échéance croissante (à égalité : reliquat d'abord)
+Cumul(liv)      = Σ heures restantes de toutes les livraisons jusqu'à elle (incluse)
+Disponible(liv) = Capacité(extraction → échéance) × rendement appliqué
+Verdict         = PASSE si Cumul ≤ Disponible, sinon NE PASSE PAS (manque = Cumul − Disponible)
+Fin estimée     = instant où la capacité cumulée depuis l'extraction atteint Cumul / rendement
+Marge           = Échéance − Fin estimée          (calculé séparément pour le picking et le SILO)`) +
+      libEx(it ? (() => { const k = P.items.indexOf(it);
+        return `<p>Livraison <b>${esc(it.liv)}</b> ${esc(it.nom)} — <b>${k + 1}<sup>${k ? 'e' : 're'}</sup></b> dans la file sur ${P.items.length}.</p>` + fx(`Avant elle      : ${k} livraisons · ${nf2.format(it.cumP - it.rP)} h de picking
+Elle-même       : ${nf2.format(it.rP)} h de picking (${n0(it.rColis)} colis)
+Cumul           = ${nf2.format(it.cumP - it.rP)} + ${nf2.format(it.rP)} = ${nf2.format(it.cumP)} h
+Échéance        : ${fdt(it.dl)}
+Disponible      = ${nf2.format(capaBetween('equipes', P.at, it.dl))} h × ${pct(P.effP)} = ${nf2.format(it.capP)} h
+Verdict         : ${nf2.format(it.cumP)} ${it.okP ? '≤' : '>'} ${nf2.format(it.capP)}  →  ${it.okP ? 'PASSE' : 'NE PASSE PAS'}
+Fin estimée     : ${it.finP ? fdt(it.finP) : '—'}`) + `<p><button class="btn sm" data-libtrace="${esc(it.liv)}">Voir le calcul complet de cette livraison ›</button></p>`; })() : libNo()) +
+      libSee([['dash', 'Tableau de bord (cartes jour)'], ['prep', 'Préparation (Fin estimée, Marge)']]); } },
+  { id: 'rendement', g: 'Préparation', t: 'Rendement appris', f: () => {
+    const P = projection(), R = P && P.R;
+    return `<p>À chaque import de la VL06O, l’app compare avec l’import précédent : ce qui a disparu des postes à faire a été fait. Elle divise ces heures (théoriques) par les heures d’équipe de l’intervalle : c’est le <b>rendement mesuré</b> (100 % = la cadence des Paramètres est tenue).</p>` +
+      fx(`Rendement mesuré   = Σ heures théoriques faites / Σ heures d'équipe   (intervalles de moins de ${GAP_MAX / H} h, 21 derniers jours)
+Certitude          = volume × régularité × précision
+                     volume = 1 − e^(−heures mesurées / 15) · régularité = 1 − écart relatif · précision = 1 / (1 + écart moyen entre imports / 12 h)
+Rendement appliqué = 1 + (rendement borné entre ${pct(R ? R.lo : .7)} et ${pct(R ? R.hi : 1.3)} − 1) × certitude`) +
+      libEx(R ? fx(`Picking : mesuré ${R.LP.v != null ? pct(R.LP.v) : '—'} · certitude ${pct(R.LP.cert || 0)} → appliqué ${pct(P.effP)}
+SILO    : mesuré ${R.LS.v != null ? pct(R.LS.v) : '—'} · certitude ${pct(R.LS.cert || 0)} → appliqué ${pct(P.effS)}
+${R.n} actualisations analysées`) + `<p class="muted">Exemple : un rendement mesuré de 80 % avec une certitude de 25 % donne 1 + (0,80 − 1) × 0,25 = 95 % appliqué. Les mesures peuvent être effacées dans Paramètres.</p>` : libNo()) +
+      libSee([['set', 'Paramètres (rendement)']]); } },
+  { id: 'quaiexp', g: 'Quais', t: 'Quai d’expédition', f: () => {
+    const P = projection(), sim = P && dockSim(P), r = sim && sim.rows.find(x => x.palLater > 0) || (sim && sim.rows[0]), b = blocRatio();
+    return `<p>Le quai se compte en <b>blocs</b> (places au sol). Une livraison arrive sur le quai au fur et à mesure de sa préparation et le quitte au départ du camion.</p>` +
+      fx(`Blocs livraison = blocs de l'affrètement, sinon ARRONDI.SUP(palettes affrètement × ratio), sinon ARRONDI.SUP((Pal SILO + ARRONDI.SUP(colis picking / ${n0(S.settings.colisParPalPick)})) × ratio)
+Ratio blocs/pal = ${nf2.format(b.v)} (${esc(b.src)})
+Sur le quai     = part déjà préparée à l'extraction, le reste à la fin estimée de sa préparation
+Départ          = ${['début', 'milieu', 'fin'][+S.settings.quaiDepart] ?? 'milieu'} du créneau de chargement (Paramètres) ; s'il est passé, dès que prête
+Occupation(t)   = Σ blocs arrivés − Σ blocs partis      Saturé si > ${n0(S.settings.capaQuaiExp)} blocs`) +
+      libEx(r ? fx(`Livraison ${r.liv} ${r.nom}
+Blocs           = ${r.pal} (${r.src})
+Déjà sur le quai à l'extraction = ${r.palNow} · arrivent à ${fdt(r.arr)} = ${r.palLater}
+Départ          = ${fdt(r.dep)}`) : libNo()) +
+      libSee([['out', 'Expéditions (quai)']]); } },
+  { id: 'quairec', g: 'Quais', t: 'Quai de réception', f: () => {
+    const st = S.settings;
+    return `<p>Les camions entrants (RDV SST, rapatriements, navettes) sont déchargés sur ${n0(st.portesRec)} porte(s), puis les palettes attendent au sol d’être rangées dans le SILO par le cariste entrée.</p>` +
+      fx(`Heure du camion = heure d'arrivée saisie dans le planning, sinon RDV, sinon répartie sur ${esc(st.rapatDebut)}–${esc(st.rapatFin)} (navettes ${esc(st.navDebut)}–${esc(st.navFin)})
+Déchargement    = ${n0(st.dechDuree)} min par camion, sur la première porte libre
+Rangement       = ${n0(st.cadRecep)} pal/h par cariste entrée SILO présent
+Au sol(t)       = ARRONDI.SUP(palettes déchargées non rangées × ${nf2.format(num(st.blocParPalRec) || 1)})   Saturé si > ${n0(st.capaQuaiRec)} blocs`) +
+      libSee([['sst', 'Réceptions SST']]); } },
+  { id: 'capaquai', g: 'Quais', t: 'Entrées et sorties face à la capacité', f: () => {
+    const st = S.settings;
+    return fx(`Capacité entrées / jour = ${n0(st.capaInWeek)} pal par semaine / ${nbWorkDays()} jours travaillés = ${n0(num(st.capaInWeek) / nbWorkDays())} pal
+Capacité sorties / jour = ${n0(st.capaOutWeek)} pal par semaine / ${nbWorkDays()} jours travaillés = ${n0(num(st.capaOutWeek) / nbWorkDays())} pal
+Entrées = rapatriements + réceptions SST + navettes usines        Sorties = expéditions affrétées (au jour VL06O) + transferts vers externes
+Taux    = palettes / capacité`) + libSee([['dash', 'Tableau de bord (Semaine)']]); } },
+];
+// ---------- vérifier une livraison : tout le calcul, pas à pas ----------
+function libTrace(liv) {
+  const L = prepLines().filter(l => l.liv === liv), a = S.affret.rows[liv], P = projection(), it = P ? P.items.find(i => i.liv === liv) : null;
+  if (!L.length && !a) return `<p class="t-crit">Livraison ${esc(liv)} introuvable dans la VL06O et la base affrètement.</p>`;
+  if (!L.length) return `<p>Livraison <b>${esc(liv)}</b> absente de la VL06O : elle est considérée comme <b>partie</b> (affrètement du ${esc(fdate(a.date))}, ${n0(a.pal)} pal, ${esc(transpName(a.transp))}). Aucun calcul de préparation.</p>`;
+  const l0 = L[0], D = it ? it.D : ((likpOf(liv) || {}).d || l0.dc), st = S.settings;
+  const rowsH = L.map(l => `<tr class="${l.done ? 'lib-done' : ''}"><td>${esc(String(l.poste))}</td><td>${esc(l.art)}<br><small class="muted">${esc(l.des)}</small></td><td class="num">${n0(l.pk)}</td><td class="num">${l.noRef ? '<span class="t-crit">absent</span>' : n0(l.uqpal)}</td>
+    <td class="num">${n0(l.palSilo)}</td><td class="num">${n0(l.colisPick)}</td><td class="num">${nf2.format(l.hrSilo)}</td><td class="num">${nf2.format(l.hrPick)}</td><td>${esc(l.swm || '–')} / ${esc(l.sgp || '–')}</td><td>${l.done ? '✓ fait' : l.st === 'B' ? 'commencé' : 'à faire'}</td></tr>`).join('');
+  const open = L.filter(l => !l.done), k = it ? P.items.indexOf(it) : -1;
+  const steps = [
+    ['1. Postes de la VL06O', `${L.length > 12 ? `<details class="lib-more"><summary>Voir les ${L.length} postes (reste : ${n0(sum(open, l => l.colisPick))} colis picking · ${n0(sum(open, l => l.palSilo))} pal SILO · ${open.length}/${L.length} postes pas faits)</summary>` : ''}<table class="t lib-calc"><thead><tr><th>Poste</th><th>Article</th><th class="num">Colis</th><th class="num">UQ/PAL</th><th class="num">Pal SILO<br><small>⌊colis ÷ UQ⌋</small></th><th class="num">Colis picking<br><small>colis − pal × UQ</small></th><th class="num">h SILO<br><small>pal ÷ ${n0(st.cadSilo)}</small></th><th class="num">h picking<br><small>colis ÷ ${n0(cadencePick(l0.circuit))}</small></th><th>WM / global</th><th>Poste</th></tr></thead><tbody>${rowsH}
+      <tr class="tot"><td colspan="4">Reste à faire (postes pas faits)</td><td class="num">${n0(sum(open, l => l.palSilo))}</td><td class="num">${n0(sum(open, l => l.colisPick))}</td><td class="num">${nf2.format(sum(open, l => l.hrSilo))}</td><td class="num">${nf2.format(sum(open, l => l.hrPick))}</td><td colspan="2">${open.length}/${L.length} postes</td></tr></tbody></table>${L.length > 12 ? '</details>' : ''}
+      <p class="muted">Circuit <b>${esc(l0.circuit)}</b> (priorité ${esc(String(l0.prio))}) → cadence picking ${n0(cadencePick(l0.circuit))} colis/h. Livraison ${livIndex().get(liv)?.prep === 'C' ? '<b>terminée</b> (tous les postes faits)' : livIndex().get(liv)?.prep === 'A' ? '<b>non commencée</b>' : '<b>en cours</b>'}.</p>`],
+    ['2. Jour de chargement', `<p>VL06O : <b>${esc(fdateL(vlDate(liv) || l0.dc))}</b>${a ? ` · affrètement : ${esc(fdateL(a.date))}${a.date !== vlDate(liv) ? ' (différent : la VL06O fait foi)' : ''}` : ' · pas encore affrétée'}${it && it.report ? ` · <b>reliquat</b> reporté au ${esc(fdateL(it.D))}` : ''}.</p>`],
+    ['3. Échéance', `<p>${deadlineWhy(liv, l0.nom, D, it)}</p>`],
+  ];
+  if (it) {
+    steps.push(['4. Place dans la file', fx(`${k + 1}${k ? 'e' : 're'} sur ${P.items.length} livraisons à préparer (triées par échéance)
+Picking : avant elle ${nf2.format(it.cumP - it.rP)} h + elle ${nf2.format(it.rP)} h = cumul ${nf2.format(it.cumP)} h
+SILO    : avant elle ${nf2.format(it.cumS - it.rS)} h + elle ${nf2.format(it.rS)} h = cumul ${nf2.format(it.cumS)} h`)]);
+    steps.push(['5. Heures disponibles jusqu’à l’échéance', `<p>Préparateurs, de l’extraction (${esc(fdt(P.at))}) à ${esc(fdt(it.dl))} :</p>${capaTable(capaDetail('equipes', P.at, it.dl))}<p>× rendement appliqué ${pct(P.effP)} = <b>${hr(it.capP)}</b> · Caristes SILO : ${hr(capaBetween('equipesSilo', P.at, it.dl))} × ${pct(P.effS)} = <b>${hr(it.capS)}</b></p>`]);
+    steps.push(['6. Verdict et fin estimée', fx(`Picking : ${nf2.format(it.cumP)} h ${it.okP ? '≤' : '>'} ${nf2.format(it.capP)} h  →  ${it.okP ? 'PASSE' : 'NE PASSE PAS'}   · fin estimée ${it.finP ? fdt(it.finP) : '—'}
+SILO    : ${nf2.format(it.cumS)} h ${it.okS ? '≤' : '>'} ${nf2.format(it.capS)} h  →  ${it.okS ? 'PASSE' : 'NE PASSE PAS'}   · fin estimée ${it.finS ? fdt(it.finS) : '—'}${it.flex ? '\nExport WTS : date souple, jamais compté en retard' : ''}`)]);
+  } else steps.push(['4. File', '<p>Tous les postes sont faits : la livraison n’est plus dans la file de préparation.</p>']);
+  return `<div class="lib-trace-h"><b>${esc(liv)}</b> · ${esc(l0.nom)} · ${esc(l0.ville || '')}</div>` + steps.map(([t, h]) => `<div class="lib-step"><h4>${t}</h4>${h}</div>`).join('');
+}
+// ---------- export Excel avec les formules ----------
+function libExport() {
+  const st = S.settings, L = prepLines(), wb = XLSX.utils.book_new();
+  // Paramètres (cellules référencées par les formules)
+  const par = [['Paramètre', 'Valeur', 'Unité'], ['Cadence SILO', num(st.cadSilo), 'pal/h'], ['Cadence Entrepôt (Entrepôt, GMS, Allotie, Interco)', num(st.cadEntrepot), 'colis/h'], ['Cadence Export', num(st.cadExport), 'colis/h'], ['Cadence MDD', num(st.cadMdd), 'colis/h'], ['VL06O extraite le', fdt(snapTs()), '']];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(par), 'Paramètres');
+  // Postes : données brutes + formules
+  const head = ['Livraison', 'Poste', 'Article', 'Désignation', 'Jour (VL06O)', 'Circuit', 'Nombre de colis', 'UQ/PAL', 'Pal SILO', 'Colis SILO', 'Colis picking', 'Cadence picking', 'Heures picking', 'Heures SILO', 'Statut WM', 'Statut global', 'Fait', 'Colis picking restants', 'Pal SILO restantes', 'Heures restantes', 'App : Pal SILO', 'App : Colis picking', 'App : fait'];
+  const aoa = [head, ...L.map(l => [l.liv, l.poste, l.art, l.des, l.dc, l.circuit, l.pk, l.noRef ? 0 : l.uqpal, null, null, null, null, null, null, l.swm || '', l.sgp || '', null, null, null, null, l.palSilo, l.colisPick, l.done ? 'oui' : 'non'])];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const F = (c, r, f) => { ws[c + r] = { t: 'n', f }; };
+  L.forEach((l, i) => { const r = i + 2;
+    F('I', r, `IF(H${r}>0,ROUNDDOWN(G${r}/H${r},0),0)`); F('J', r, `I${r}*H${r}`); F('K', r, `IF(H${r}>0,G${r}-J${r},0)`);
+    F('L', r, `IF(F${r}="Export",Paramètres!$B$4,IF(F${r}="MDD",Paramètres!$B$5,Paramètres!$B$3))`); F('M', r, `K${r}/L${r}`); F('N', r, `I${r}/Paramètres!$B$2`);
+    ws['Q' + r] = { t: 's', f: `IF(O${r}<>"",IF(O${r}="C","oui","non"),IF(P${r}="C","oui","non"))` };
+    F('R', r, `IF(Q${r}="non",K${r},0)`); F('S', r, `IF(Q${r}="non",I${r},0)`); F('T', r, `IF(Q${r}="non",M${r}+N${r},0)`); });
+  ws['!autofilter'] = { ref: `A1:W${L.length + 1}` };
+  XLSX.utils.book_append_sheet(wb, ws, 'Postes');
+  // Synthèse par jour : SOMME.SI.ENS sur la feuille Postes, à côté des chiffres de l'app
+  const days = uniq(L.map(l => l.dc)).filter(Boolean).sort();
+  const sy = [['Jour', 'Colis picking restants', 'Pal SILO restantes', 'Heures restantes', 'App : colis picking restants', 'App : pal SILO restantes'], ...days.map(d => { const o = L.filter(l => l.dc === d && !l.done); return [d, null, null, null, sum(o, l => l.colisPick), sum(o, l => l.palSilo)]; })];
+  const ws2 = XLSX.utils.aoa_to_sheet(sy);
+  days.forEach((d, i) => { const r = i + 2; ws2['B' + r] = { t: 'n', f: `SUMIFS(Postes!R:R,Postes!E:E,A${r})` }; ws2['C' + r] = { t: 'n', f: `SUMIFS(Postes!S:S,Postes!E:E,A${r})` }; ws2['D' + r] = { t: 'n', f: `SUMIFS(Postes!T:T,Postes!E:E,A${r})` }; });
+  XLSX.utils.book_append_sheet(wb, ws2, 'Synthèse');
+  XLSX.writeFile(wb, `Flux_calcul_verifiable_${isoLocal(new Date(snapTs() || Date.now()))}.xlsx`);
+}
+// ---------- vue ----------
+function viewLib() {
+  const ui = S.ui.lib || (S.ui.lib = { id: 'sources', q: '', liv: '' });
+  const q = (ui.q || '').toLowerCase(), groups = uniq(LIB.map(x => x.g));
+  const list = LIB.filter(x => !q || (x.t + ' ' + x.g).toLowerCase().includes(q));
+  const cur = ui.id === 'trace' ? null : (LIB.find(x => x.id === ui.id) || LIB[0]);
+  const nav = groups.map(g => { const xs = list.filter(x => x.g === g); return xs.length ? `<div class="lib-g">${g}</div>${xs.map(x => `<button class="lib-it${cur && cur.id === x.id ? ' on' : ''}" data-lib="${x.id}">${esc(x.t)}</button>`).join('')}` : ''; }).join('');
+  let body;
+  try { body = cur ? `<h2>${esc(cur.t)}</h2>${cur.f()}` : `<h2>Vérifier une livraison</h2>${ui.liv ? libTrace(ui.liv) : '<p class="muted">Saisissez un numéro de livraison.</p>'}`; }
+  catch (e) { body = `<p class="t-crit">Erreur : ${esc(e.message)}</p>`; }
+  return `<section class="card glass lib-top"><div><p class="lib-intro">Chaque chiffre de l’app : d’où il vient (fichier, colonne), sa formule, les réglages utilisés, et un exemple calculé sur vos données. L’export Excel donne les mêmes calculs <b>avec les formules dans les cellules</b>, pour vérifier sans lire le code.</p></div>
+    <div class="lib-tools"><label class="lib-chk">Vérifier une livraison <input class="inp" id="libLiv" placeholder="n° de livraison" value="${esc(ui.liv || '')}" list="libLivs"><datalist id="libLivs">${[...livIndex().keys()].slice(0, 400).map(l => `<option value="${l}">`).join('')}</datalist></label><button class="btn sm" data-act="lib-trace">Voir le calcul</button>
+      <button class="btn sm primary" data-act="lib-xlsx"${S.prep ? '' : ' disabled'}>${icon('dl')} Excel avec formules</button></div></section>
+  <div class="lib-grid"><aside class="card glass lib-nav"><input class="inp" id="libQ" placeholder="Chercher une fiche…" value="${esc(ui.q || '')}">${nav}<div class="lib-g">Contrôle</div><button class="lib-it${ui.id === 'trace' ? ' on' : ''}" data-lib="trace">Vérifier une livraison</button></aside>
+    <section class="card glass lib-body">${body}</section></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-lib]'); if (b) { S.ui.lib = Object.assign({}, S.ui.lib, { id: b.dataset.lib }); render(); return; }
+  const t = e.target.closest('[data-libtrace]'); if (t) { S.ui.lib = Object.assign({}, S.ui.lib, { id: 'trace', liv: t.dataset.libtrace }); S.ui.tab = 'lib'; S.ui.modal = null; render(); window.scrollTo({ top: 0 }); return; }
+  if (e.target.closest('[data-act="lib-trace"]')) { const v = ($('#libLiv').value || '').trim(); S.ui.lib = Object.assign({}, S.ui.lib, { id: 'trace', liv: v }); render(); return; }
+  if (e.target.closest('[data-act="lib-xlsx"]')) libExport();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'libLiv') { S.ui.lib = Object.assign({}, S.ui.lib, { id: 'trace', liv: e.target.value.trim() }); render(); } });
+document.addEventListener('input', e => { if (e.target.id === 'libQ') { S.ui.lib = Object.assign({}, S.ui.lib, { q: e.target.value }); const pos = e.target.selectionStart; render(); const i = $('#libQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
 
 // ============================================================
 //   ÉCRAN ATELIER (plein écran, gros chiffres, rafraîchi automatiquement)
