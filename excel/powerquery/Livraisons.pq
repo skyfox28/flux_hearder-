@@ -94,6 +94,7 @@ let
             #"Date chargement" = jour,
             #"Créneau" = if deb = null then "Sans créneau" else Etiq(deb) & "–" & Etiq(fin),
             #"Début créneau" = if deb = null then "" else VersHeure(deb),
+            #"Fin créneau" = if fin = null then "" else VersHeure(fin),
             #"Source créneau" = srcC,
             #"Échéance prépa" = ech,
             #"Échéance estimée" = if deb = null and jour <> null then "Oui" else "",
@@ -137,7 +138,7 @@ let
             #"Postes sans fiche article" = z("sansFiche")
         ]),
     Type = type table [
-        #"Date chargement" = nullable date, #"Créneau" = text, #"Début créneau" = text, #"Source créneau" = text,
+        #"Date chargement" = nullable date, #"Créneau" = text, #"Début créneau" = text, #"Fin créneau" = text, #"Source créneau" = text,
         #"Échéance prépa" = nullable datetime, #"Échéance estimée" = text, Livraison = text, Client = text, Ville = text,
         Circuit = text, #"Priorité" = nullable number, #"Statut prépa" = text, #"Statut OT" = text, Source = text,
         #"Dans les totaux" = text, #"Nb postes" = number, Colis = number, #"Pal SILO" = number, #"Pal SILO à faire" = number,

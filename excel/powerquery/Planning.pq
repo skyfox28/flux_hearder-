@@ -6,12 +6,14 @@ let
     Textes = {"Livraison", "Client", "Créneau", "Statut prépa", "Dans les totaux", "Affrétée"},
     Nombres = {"Pal SILO", "Pal SILO à faire", "Colis picking", "Colis picking à faire", "Hr SILO", "Hr SILO à faire",
                "Hr picking", "Hr picking à faire", "Palettes prévues", "Blocs prévus"},
-    L0 = Table.TransformColumns(Table.SelectColumns(Feuille, Textes & Nombres & {"Date chargement", "Début créneau", "Échéance prépa"}),
+    L0 = Table.TransformColumns(Table.SelectColumns(Feuille, Textes & Nombres & {"Date chargement", "Début créneau", "Fin créneau", "Échéance prépa"}),
         List.Transform(Textes, (c) => {c, fxText, type text}) & List.Transform(Nombres, (c) => {c, fxNum, type number})
-        & {{"Date chargement", fxDate, type nullable date}, {"Début créneau", fxTime, type text},
+        & {{"Date chargement", fxDate, type nullable date}, {"Début créneau", fxTime, type text}, {"Fin créneau", fxTime, type text},
            {"Échéance prépa", each if _ = null then null else DateTime.From(_), type nullable datetime}}),
     L = Table.Buffer(Table.SelectRows(L0, each [Livraison] <> "" and [#"Dans les totaux"] = "Oui" and [#"Date chargement"] <> null)),
-    G = Table.Group(L, {"Date chargement", "Début créneau", "Créneau"}, {{"T", each _, type table}}),
+    G = Table.Group(L, {"Date chargement", "Début créneau", "Fin créneau", "Créneau"}, {{"T", each _, type table}}),
+    Heures = (t as text) as nullable number => if t = "" then null else
+        try Number.From(Text.BeforeDelimiter(t, ":")) + Number.From(Text.AfterDelimiter(t, ":")) / 60 otherwise null,
     Somme = (t as table, c as text) as number => List.Sum({0} & List.RemoveNulls(Table.Column(t, c))),
     Lignes = List.Transform(Table.ToRecords(G), (g) =>
         let
@@ -23,6 +25,8 @@ let
         in
         [
             #"Date chargement" = g[#"Date chargement"], #"Début créneau" = g[#"Début créneau"], #"Créneau" = g[#"Créneau"],
+            #"Début (h)" = Heures(g[#"Début créneau"]),
+            #"Fin (h)" = let d = Heures(g[#"Début créneau"]), f = Heures(g[#"Fin créneau"]) in if f <> null and d <> null and f <= d then f + 24 else f,
             #"Échéance prépa" = List.Min(T[#"Échéance prépa"]),
             Livraisons = Nb, #"Prêtes" = Pretes, #"Non commencées" = Table.RowCount(Table.SelectRows(T, each [#"Statut prépa"] = "Non commencée")),
             #"Pal SILO" = Somme(T, "Pal SILO"), #"Pal SILO à faire" = Somme(T, "Pal SILO à faire"),
@@ -36,7 +40,8 @@ let
             #"N° livraisons" = Text.Combine(T[Livraison], ", ")
         ]),
     T0 = Table.FromRecords(Lignes, type table [
-        #"Date chargement" = date, #"Début créneau" = text, #"Créneau" = text, #"Échéance prépa" = nullable datetime,
+        #"Date chargement" = date, #"Début créneau" = text, #"Créneau" = text, #"Début (h)" = nullable number, #"Fin (h)" = nullable number,
+        #"Échéance prépa" = nullable datetime,
         Livraisons = number, #"Prêtes" = number, #"Non commencées" = number, #"Pal SILO" = number, #"Pal SILO à faire" = number,
         #"Colis picking" = number, #"Colis picking à faire" = number, #"Hr SILO à faire" = number, #"Hr picking à faire" = number,
         Avancement = number, #"Palettes prévues" = number, #"Blocs prévus" = number, #"Non affrétées" = number, Statut = text,

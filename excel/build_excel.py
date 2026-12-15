@@ -223,6 +223,7 @@ def build():
     ws_help = wb.active; ws_help.title = "Mode d'emploi"
     ws_dash = wb.create_sheet("Tableau de bord")
     ws_day = wb.create_sheet("Planning du jour")
+    ws_det = wb.create_sheet("Détail semaine")
     ws_par = wb.create_sheet("Paramètres")
     ws_eq = wb.create_sheet("Équipes")
     ws_aff = wb.create_sheet("Collage affrètement")
@@ -474,40 +475,38 @@ def build():
         N[cn] = nm("L_", cn); dname(wb, N[cn], L[cn])
     dname(wb, "PL_Date", PL["Date chargement"]); dname(wb, "PL_Cle", PL["Clé"])
 
-    # ---------------- Tableau de bord
-    # Haut : 4 tuiles (semaine) colorées selon la charge · Aujourd'hui · Points d'attention.
-    # Milieu : semaine jour par jour, l'essentiel d'abord, le détail en bas. Week-end replié (bouton + au-dessus de la colonne).
-    # Droite : 3 graphiques (picking, SILO, quai) faites / à faire vs capacité.
-    ws = ws_dash
-    title(ws, "Flux Hebdo Dépôt · Préparation et chargements")
+    # ---------------- Thème 4 : bandeau blanc, filet bleu, bandeau clair (sélecteurs)
+    NAVY, BLEU, CLAIR = "1F3A5F", "2F5D8A", "EEF3F9"
+    def bandeau(ws, texte, last_col, row_sub=False):
+        ws.sheet_view.showGridLines = False; ws.sheet_view.zoomScale = 90
+        ws.row_dimensions[1].height = 36; ws.row_dimensions[2].height = 4
+        c = ws["B1"]; c.value = texte; c.font = Font(name=FONT, size=18, bold=True, color=NAVY)
+        c.alignment = Alignment(vertical="center")
+        for ci in range(1, last_col + 1):
+            ws.cell(row=2, column=ci).fill = PatternFill("solid", fgColor=BLEU)
+            if row_sub:
+                ws.cell(row=3, column=ci).fill = PatternFill("solid", fgColor=CLAIR)
+                ws.cell(row=3, column=ci).border = Border(bottom=Side(style="thin", color=C_SECTION))
     sel_font = Font(name=FONT, size=13, bold=True, color="0000FF")
-    ws.row_dimensions[4].height = 24
-    ws["B4"] = "Lundi de la semaine"; ws["B4"].font = Font(name=FONT, size=11, bold=True); ws["B4"].alignment = Alignment(horizontal="right", vertical="center")
-    ws.merge_cells("C4:D4")
-    ws["C4"] = "=TODAY()-WEEKDAY(TODAY(),3)"; ws["C4"].number_format = "dd/mm/yyyy"
-    for cc in ("C4", "D4"):
-        ws[cc].fill = fill_in; ws[cc].border = box
-    ws["C4"].font = sel_font; ws["C4"].alignment = Alignment(horizontal="center", vertical="center")
-    pass  # (note retirée)
-    for k in range(9):      # lundis de S-4 à S+4 (colonne AZ masquée)
-        c = ws.cell(row=1 + k, column=52, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{7 * (k - 4)}"); c.number_format = "dd/mm/yyyy"
-    ws.column_dimensions["AZ"].hidden = True
-    dvw = DataValidation(type="list", formula1="$AZ$1:$AZ$9", allow_blank=False, showErrorMessage=False)
-    ws.add_data_validation(dvw); dvw.add("C4")
-    ws["E4"] = '="Sem. "&WEEKNUM(C4,21)'; ws["E4"].font = Font(name=FONT, size=12, bold=True, color=C_TITLE)
-    ws["E4"].alignment = Alignment(vertical="center")
-    ws["F4"] = "Circuit"; ws["F4"].font = Font(name=FONT, size=11, bold=True); ws["F4"].alignment = Alignment(horizontal="right", vertical="center")
-    ws.merge_cells("G4:J4")
-    ws["G4"] = "Tous"
-    for cc in ("G4", "H4", "I4", "J4"):
-        ws[cc].fill = fill_in; ws[cc].border = box
-    ws["G4"].font = sel_font; ws["G4"].alignment = Alignment(horizontal="center", vertical="center")
-    dvc = DataValidation(type="list", formula1=f'"{",".join(CIRCUITS)}"', allow_blank=False)
-    dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("G4")
-    ws["AZ12"] = '=IF(G4="Tous","<>(tous)",G4)'      # critère COUNTIFS/SUMIFS du circuit
-    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$12")
+    lab_font = Font(name=FONT, size=10, color=C_MUTED)
+    def selecteur(ws, rng):
+        a = rng.split(":")[0]
+        if ":" in rng:
+            ws.merge_cells(rng)
+        for row_ in ws[rng] if ":" in rng else [[ws[a]]]:
+            for x in row_:
+                x.fill = fill_in; x.border = box
+        ws[a].font = sel_font; ws[a].alignment = Alignment(horizontal="center", vertical="center")
 
-    D0 = 22                     # ligne des en-têtes de jours
+    # ---------------- Détail semaine : toute la matrice jour par jour (semaine et circuit choisis sur le tableau de bord)
+    ws = ws_det
+    bandeau(ws, "Détail semaine", 10)
+    ws["B4"] = "Semaine du"; ws["B4"].font = lab_font; ws["B4"].alignment = Alignment(horizontal="right")
+    ws["C4"] = "='Tableau de bord'!$F$1"; ws["C4"].number_format = "dd/mm/yyyy"; ws["C4"].font = f_bold
+    ws["D4"] = '="Sem. "&WEEKNUM(C4,21)'; ws["D4"].font = f_bold
+    ws["E4"] = "Circuit"; ws["E4"].font = lab_font; ws["E4"].alignment = Alignment(horizontal="right")
+    ws["F4"] = "='Tableau de bord'!$J$1"; ws["F4"].font = f_bold
+    D0 = 7                      # ligne des en-têtes de jours
     days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
     DC = [get_column_letter(3 + i) for i in range(7)]   # C..I
     WK = "J"
@@ -641,98 +640,6 @@ def build():
     # week-end replié (groupe de colonnes)
     ws.column_dimensions.group("H", "I", hidden=True, outline_level=1)
     ws.sheet_properties.outlinePr.summaryRight = True
-
-    # ---- tuiles (semaine) : ligne 6 titre, 7 valeur, 8 détail
-    TY = 6
-    tiles = [
-        # (colonnes fusionnées, titre, valeur, format, détail, cellule taux pour la couleur ou None)
-        ("B", "B", "Livraisons prêtes (semaine)",
-         f'=IF({WK}{rowof["liv"]}>0,{WK}{rowof["pretes"]}/{WK}{rowof["liv"]},"–")', FMT["pct"],
-         f'={WK}{rowof["pretes"]}&" prêtes sur "&{WK}{rowof["liv"]}&" · "&{WK}{rowof["noncom"]}&" non commencées"', None),
-        ("C", "D", "Picking : heures à faire", f"={WK}{rowof['hpr']}", H1,
-         f'=IF(ISNUMBER({WK}{rowof["tp"]}),TEXT({WK}{rowof["tp"]},"0%")&" de la capacité","Pas de capacité")', f"${WK}${rowof['tp']}"),
-        ("E", "F", "SILO : heures à faire", f"={WK}{rowof['hsr']}", H1,
-         f'=IF(ISNUMBER({WK}{rowof["ts"]}),TEXT({WK}{rowof["ts"]},"0%")&" de la capacité","Pas de capacité")', f"${WK}${rowof['ts']}"),
-        ("G", "J", "Blocs prévus", f"={WK}{rowof['blocs']}", FMT["int"],
-         f'=IF(ISNUMBER({WK}{rowof["tq"]}),"Quai occupé à "&TEXT({WK}{rowof["tq"]},"0%"),"Pas de capacité quai")', f"${WK}${rowof['tq']}"),
-    ]
-    tile_fill = PatternFill("solid", fgColor="EEF3F9")
-    edge = Side(style="medium", color="FFFFFF")
-    for c0, c1, lab, val, fmt, sub, rate in tiles:
-        for rr, txt, font, h in ((TY, f'="{lab}"&IF($G$4="Tous",""," · "&$G$4)' if c0 == "B" else lab, Font(name=FONT, size=9, bold=True, color=C_MUTED), 16),
-                                 (TY + 1, val, Font(name=FONT, size=22, bold=True, color=C_TITLE), 34),
-                                 (TY + 2, sub, Font(name=FONT, size=9, color=C_MUTED), 16)):
-            ws.row_dimensions[rr].height = h
-            if c0 != c1:
-                ws.merge_cells(f"{c0}{rr}:{c1}{rr}")
-            cell = ws[f"{c0}{rr}"]; cell.value = txt; cell.font = font
-            cell.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=(rr != TY + 1))
-            if rr == TY + 1:
-                cell.number_format = fmt
-            for ci in range(column_index_from_string(c0), column_index_from_string(c1) + 1):
-                x = ws.cell(row=rr, column=ci); x.fill = tile_fill; x.border = Border(left=edge, right=edge)
-        rng = f"{c0}{TY}:{c1}{TY + 2}"
-        if rate:
-            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>1)"], fill=PatternFill("solid", bgColor=RED[0])))
-            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>=0.85)"], fill=PatternFill("solid", bgColor=ORANGE[0])))
-            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"ISNUMBER({rate})"], fill=PatternFill("solid", bgColor=GREEN[0])))
-    pass  # (note retirée)
-
-    # ---- Aujourd'hui (gauche) et points d'attention (droite)
-    AY = 11
-    for cc in range(2, 11):
-        ws.cell(row=AY, column=cc).fill = fill_sec
-    ws.cell(row=AY, column=2, value="Aujourd'hui").font = f_sec
-    c = ws.cell(row=AY, column=3, value="=TODAY()"); c.number_format = "dddd dd/mm"; c.font = f_sec
-    ws.merge_cells(start_row=AY, start_column=3, end_row=AY, end_column=4)
-    ws.cell(row=AY, column=5, value="Points d'attention (semaine affichée)").font = f_sec
-    tday = 'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
-    pas_pret = f'L_Statut_prepa,"<>Terminée",L_Statut_prepa,"<>Expédiée"'
-    today_rows = [
-        ("Livraisons à charger", f"=COUNTIFS({tday})", FMT["int"]),
-        ("dont pas encore prêtes", f"=COUNTIFS({tday},{pas_pret})", FMT["int"]),
-        ("En retard (échéance passée, pas prête)", f'=COUNTIFS({tday},{pas_pret},L_Echeance_prepa,"<"&NOW())', FMT["int"]),
-        ("Prochaine échéance à tenir", f'=IFERROR(1/(1/MINIFS(L_Echeance_prepa,{tday},{pas_pret},L_Echeance_prepa,">="&NOW())),"–")', "hh:mm"),
-        ("Fin picking estimée (tous circuits)", "=pFinPick", "ddd hh:mm"),
-        ("Fin SILO estimée (tous circuits)", "=pFinSilo", "ddd hh:mm"),
-        ("Heures à faire : picking | SILO",
-         f'=FIXED(SUMIFS(L_Hr_picking_a_faire,{tday}),1)&" h  |  "&FIXED(SUMIFS(L_Hr_SILO_a_faire,{tday}),1)&" h"', "@"),
-    ]
-    for i, (lab, f, fmt) in enumerate(today_rows):
-        rr = AY + 1 + i
-        ws.cell(row=rr, column=2, value=lab).font = f_b
-        c = ws.cell(row=rr, column=3, value=f); c.number_format = fmt; c.font = f_bold; c.alignment = Alignment(horizontal="center")
-        ws.merge_cells(start_row=rr, start_column=3, end_row=rr, end_column=4)
-    ws.conditional_formatting.add(f"C{AY + 3}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(bold=True, color=RED[1]), fill=PatternFill("solid", bgColor=RED[0])))
-    wk_ = f'L_Date_chargement,">="&$C$4,L_Date_chargement,"<"&$C$4+7,L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
-    att = [
-        ("Livraisons sans heure LIKP", f'=COUNTIFS({wk_},L_Source_creneau,"Sans créneau")+COUNTIFS({wk_},L_Source_creneau,"LIKP sans heure")'),
-        ("Livraisons non affrétées", f"={WK}{rowof['naff']}"),
-        ("Postes sans fiche article", f"=SUMIFS(L_Postes_sans_fiche_article,{wk_})"),
-    ]
-    for i, (lab, f) in enumerate(att):
-        rr = AY + 1 + i
-        ws.cell(row=rr, column=5, value=lab).font = f_b
-        ws.cell(row=rr, column=5).alignment = Alignment(indent=1)
-        c = ws.cell(row=rr, column=10, value=f); c.number_format = FMT["int"]; c.font = f_bold
-        ws.conditional_formatting.add(f"J{rr}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(bold=True, color=ORANGE[1]), fill=PatternFill("solid", bgColor=ORANGE[0])))
-
-    # état des sources (tableau Sources de la feuille Paramètres)
-    def src(col, name):
-        x = f'INDEX(\'Paramètres\'!${col}:${col},MATCH("{name}",\'Paramètres\'!$A:$A,0))'
-        return f'IFERROR(IF({x}&""="","",{x}),"")'
-    for i, name in enumerate(("VL06O", "LIKP")):
-        rr = AY + 4 + i
-        ws.cell(row=rr, column=5, value=f"{name} lue").font = f_b
-        ws.cell(row=rr, column=5).alignment = Alignment(indent=1)
-        c = ws.cell(row=rr, column=6, value=f'=IF({src("C", name)}="","non lue",{src("C", name)})')
-        c.font = f_sub; c.alignment = Alignment(horizontal="right")
-        ws.merge_cells(start_row=rr, start_column=6, end_row=rr, end_column=9)
-        c = ws.cell(row=rr, column=10, value=f"={src('D', name)}"); c.number_format = "dd/mm hh:mm"; c.font = f_sub
-    pass  # (note retirée)
-
-    # graphiques
-    # séries « capacité » : lignes d'aide, #N/A les jours non travaillés (pas de repère tracé)
     helper = {}
     hr_ = last_row + 3
     pass  # (note retirée)
@@ -746,16 +653,199 @@ def build():
         helper[key] = hr_; hr_ += 1
     ws.conditional_formatting.add(f"C{last_row + 3}:I{hr_ - 1}",
         FormulaRule(formula=[f"ISNA(C{last_row + 3})"], font=Font(color="FFFFFF")))
-    cats = Reference(ws, min_col=3, max_col=9, min_row=D0)
+    ws.page_setup.orientation = "landscape"; ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
+    ws.freeze_panes = f"C{D0 + 3}"
+
+    # ---------------- Tableau de bord (thème 4, maquette A)
+    ws = ws_dash
+    DS = "'Détail semaine'!"
+    bandeau(ws, "Flux Hebdo Dépôt", 21)
+    for col, w in zip("ABCDEFGHIJKLMNOPQRSTU", [2, 28, 22, 2, 26] + [10] * 7 + [11, 2] + [11] * 7):
+        ws.column_dimensions[col].width = w
+    ws["E1"] = "Semaine du"; ws["E1"].font = lab_font; ws["E1"].alignment = Alignment(horizontal="right", vertical="center")
+    selecteur(ws, "F1:G1"); ws["F1"] = "=TODAY()-WEEKDAY(TODAY(),3)"; ws["F1"].number_format = "dd/mm/yyyy"
+    ws["H1"] = '="Sem. "&WEEKNUM(F1,21)'; ws["H1"].font = Font(name=FONT, size=12, bold=True, color=NAVY)
+    ws["H1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws["I1"] = "Circuit"; ws["I1"].font = lab_font; ws["I1"].alignment = Alignment(horizontal="right", vertical="center")
+    selecteur(ws, "J1"); ws["J1"] = "Tous"
+    for k in range(9):      # lundis de S-4 à S+4 (colonne AZ masquée)
+        c = ws.cell(row=1 + k, column=52, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{7 * (k - 4)}"); c.number_format = "dd/mm/yyyy"
+    ws.column_dimensions["AZ"].hidden = True
+    dvw = DataValidation(type="list", formula1="$AZ$1:$AZ$9", allow_blank=False, showErrorMessage=False)
+    ws.add_data_validation(dvw); dvw.add("F1")
+    dvc = DataValidation(type="list", formula1=f'"{",".join(CIRCUITS)}"', allow_blank=False)
+    dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("J1")
+    ws["AZ12"] = '=IF(J1="Tous","<>(tous)",J1)'      # critère COUNTIFS/SUMIFS du circuit
+    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$12")
+    W = lambda key: f"{DS}${WK}${rowof[key]}"          # total semaine d'une ligne du détail
+
+    # ---- 5 tuiles : titre, valeur, barre, détail
+    TY = 4
+    tile_fill = PatternFill("solid", fgColor=CLAIR)
+    edge = Side(style="medium", color="FFFFFF")
+    tiles = [
+        ("B", "C", '="LIVRAISONS PRÊTES"&IF($J$1="Tous",""," · "&UPPER($J$1))',
+         f'=IF({W("liv")}>0,{W("pretes")}/{W("liv")},"–")', FMT["pct"], "self",
+         f'={W("pretes")}&" / "&{W("liv")}&" · "&{W("noncom")}&" non commencées"', None, None),
+        ("E", "G", "PICKING À FAIRE", f'={W("hpr")}', '0.0 "h"', W("tp"),
+         f'=IF(ISNUMBER({W("tp")}),FIXED({W("tp")}*100,0)&" % de la capacité semaine","Pas de capacité")', W("tp"), None),
+        ("H", "M", "SILO À FAIRE", f'={W("hsr")}', '0.0 "h"', W("ts"),
+         f'=IF(ISNUMBER({W("ts")}),FIXED({W("ts")}*100,0)&" % de la capacité semaine","Pas de capacité")', W("ts"), None),
+        ("O", "Q", "BLOCS PRÉVUS", f'={W("blocs")}', FMT["int"], W("tq"),
+         f'=IF(ISNUMBER({W("tq")}),"quai occupé à "&FIXED({W("tq")}*100,0)&" %","Pas de capacité quai")', None, None),
+        ("R", "T", "EN RETARD AUJOURD'HUI", None, FMT["int"], None, "échéance passée, pas prêtes", None, "late"),
+    ]
+    tday = 'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
+    pas_pret = 'L_Statut_prepa,"<>Terminée",L_Statut_prepa,"<>Expédiée"'
+    late_f = f'=COUNTIFS({tday},{pas_pret},L_Echeance_prepa,"<"&NOW())'
+    for c0, c1, lab, val, fmt, bar_, sub, rate, alert in tiles:
+        if val is None:
+            val = late_f
+        for rr, txt, font, h in ((TY, lab, Font(name=FONT, size=9, bold=True, color=C_MUTED), 18),
+                                 (TY + 1, val, Font(name=FONT, size=24, bold=True, color=NAVY), 36),
+                                 (TY + 2, None, None, 9),
+                                 (TY + 3, sub, Font(name=FONT, size=9, color=C_MUTED), 18)):
+            ws.row_dimensions[rr].height = h
+            if c0 != c1:
+                ws.merge_cells(f"{c0}{rr}:{c1}{rr}")
+            cell = ws[f"{c0}{rr}"]
+            if rr == TY + 2:
+                if bar_:
+                    cell.value = f"=IF(ISNUMBER({c0}{TY + 1}),{c0}{TY + 1},0)" if bar_ == "self" else f"=IF(ISNUMBER({bar_}),MIN(1,{bar_}),0)"
+                    cell.number_format = ";;;"
+            else:
+                cell.value = txt; cell.font = font
+                cell.alignment = Alignment(horizontal="left", vertical="center", indent=1, shrink_to_fit=(rr != TY + 1))
+                if rr == TY + 1:
+                    cell.number_format = fmt
+            for ci in range(column_index_from_string(c0), column_index_from_string(c1) + 1):
+                x = ws.cell(row=rr, column=ci); x.fill = tile_fill; x.border = Border(left=edge, right=edge)
+        if bar_:
+            ws.conditional_formatting.add(f"{c0}{TY + 2}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
+                                                                    color="70AD47" if rate else "4472C4", showValue=False))
+        rng = f"{c0}{TY}:{c1}{TY + 3}"
+        if rate:
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>1)"], fill=PatternFill("solid", bgColor=RED[0])))
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>=0.85)"], fill=PatternFill("solid", bgColor=ORANGE[0])))
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"ISNUMBER({rate})"], fill=PatternFill("solid", bgColor=GREEN[0])))
+        if alert:
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"N(${c0}${TY + 1})>0"], fill=PatternFill("solid", bgColor=RED[0])))
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"ISNUMBER(${c0}${TY + 1})"], fill=PatternFill("solid", bgColor=GREEN[0])))
+
+    # ---- Aujourd'hui (cadre bleu marine) : B:C à partir de la ligne 10
+    AY = 10
+    nav = Side(style="medium", color=NAVY)
+    h2 = Font(name=FONT, size=12, bold=True, color=NAVY)
+    big = Font(name=FONT, size=22, bold=True, color=NAVY)
+    mid = Font(name=FONT, size=16, bold=True, color=NAVY)
+    ws.cell(AY, 2, "Aujourd'hui").font = h2
+    c = ws.cell(AY, 3, "=TODAY()"); c.number_format = "dddd dd/mm"; c.font = h2; c.alignment = Alignment(horizontal="right")
+    blocs_auj = [
+        (AY + 1, "Fin picking estimée", "Fin SILO estimée"),
+        (AY + 2, "=IF(ISNUMBER(pFinPick),IF(INT(pFinPick)=TODAY(),MOD(pFinPick,1),pFinPick),pFinPick)", "=IF(ISNUMBER(pFinSilo),IF(INT(pFinSilo)=TODAY(),MOD(pFinSilo,1),pFinSilo),pFinSilo)", "[<1]hh:mm;ddd hh:mm", big, 30),
+        (AY + 3, "Livraisons à charger", "Prochaine échéance"),
+        (AY + 4, f"=COUNTIFS({tday})", f'=IFERROR(1/(1/MINIFS(L_Echeance_prepa,{tday},{pas_pret},L_Echeance_prepa,">="&NOW())),"–")', None, mid, 22),
+        (AY + 5, "dont pas encore prêtes", "Heures à faire pick | SILO"),
+        (AY + 6, f"=COUNTIFS({tday},{pas_pret})", f'=FIXED(SUMIFS(L_Hr_picking_a_faire,{tday}),1)&" | "&FIXED(SUMIFS(L_Hr_SILO_a_faire,{tday}),1)', None, mid, 22),
+    ]
+    for item in blocs_auj:
+        rr = item[0]
+        if len(item) == 3:
+            for ci, t in ((2, item[1]), (3, item[2])):
+                ws.cell(rr, ci, t).font = lab_font
+        else:
+            _, a_, b_, fmt, fnt, h = item
+            ws.row_dimensions[rr].height = h
+            for ci, t in ((2, a_), (3, b_)):
+                x = ws.cell(rr, ci, t); x.font = fnt; x.alignment = Alignment(horizontal="left", vertical="center")
+            ws.cell(rr, 2).number_format = fmt or FMT["int"]
+            ws.cell(rr, 3).number_format = fmt or "hh:mm"
+    ws.cell(AY + 4, 2).number_format = FMT["int"]; ws.cell(AY + 6, 2).number_format = FMT["int"]
+    PA = AY + 8
+    ws.cell(PA, 2, "Points d'attention").font = h2
+    for ci in (2, 3):
+        ws.cell(PA, ci).border = Border(bottom=Side(style="medium", color=C_SECTION))
+    wk_ = 'L_Date_chargement,">="&$F$1,L_Date_chargement,"<"&$F$1+7,L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
+    def src(col, name):
+        x = f'INDEX(\'Paramètres\'!${col}:${col},MATCH("{name}",\'Paramètres\'!$A:$A,0))'
+        return f'IFERROR(IF({x}&""="","",{x}),"")'
+    att = [
+        ("Livraisons sans heure LIKP", f'=COUNTIFS({wk_},L_Source_creneau,"Sans créneau")+COUNTIFS({wk_},L_Source_creneau,"LIKP sans heure")', FMT["int"], True),
+        ("Livraisons non affrétées", f"={W('naff')}", FMT["int"], True),
+        ("Postes sans fiche article", f"=SUMIFS(L_Postes_sans_fiche_article,{wk_})", FMT["int"], True),
+        ("VL06O lue", f'=IF({src("D", "VL06O")}="","non lue",{src("D", "VL06O")})', "dd/mm hh:mm", False),
+        ("LIKP lue", f'=IF({src("D", "LIKP")}="","non lue",{src("D", "LIKP")})', "dd/mm hh:mm", False),
+    ]
+    for i, (lab, f, fmt, warn) in enumerate(att):
+        rr = PA + 1 + i
+        ws.cell(rr, 2, lab).font = f_b; ws.cell(rr, 2).border = box
+        x = ws.cell(rr, 3, f); x.number_format = fmt; x.border = box
+        x.font = f_bold if warn else Font(name=FONT, size=10, color=C_MUTED); x.alignment = Alignment(horizontal="right")
+        if warn:
+            ws.conditional_formatting.add(f"C{rr}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(bold=True, color=ORANGE[1]), fill=PatternFill("solid", bgColor=ORANGE[0])))
+    last_auj = PA + len(att)
+    for rr in range(AY, last_auj + 1):        # cadre
+        for ci in (2, 3):
+            x = ws.cell(rr, ci)
+            b = x.border
+            x.border = Border(left=nav if ci == 2 else b.left, right=nav if ci == 3 else b.right,
+                              top=nav if rr == AY else b.top, bottom=nav if rr == last_auj else b.bottom)
+
+    # ---- Semaine jour par jour (E:M), valeurs lues dans « Détail semaine »
+    ws.cell(AY, 5, "Semaine jour par jour").font = h2
+    HD = AY + 1
+    DDC = [get_column_letter(6 + i) for i in range(7)]       # F..L
+    header_row(ws, HD, 5, ["Indicateur"] + days + ["Semaine"])
+    ws.cell(HD, 5).alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.cell(HD + 1, 5, "").border = box
+    for i, col in enumerate(DDC):
+        x = ws[f"{col}{HD + 1}"]; x.value = f"=$F$1+{i}"; x.number_format = "dd/mm"; x.font = f_bold
+        x.alignment = Alignment(horizontal="center"); x.border = box
+    ws[f"M{HD + 1}"].border = box
+    ws.conditional_formatting.add(f"F{HD}:L{HD + 1}", FormulaRule(formula=[f"F${HD + 1}=TODAY()"],
+        font=Font(bold=True, color="FFFFFF"), fill=PatternFill("solid", bgColor="ED7D31")))
+    lignes = [("Préparation", None), ("liv", "Livraisons à charger"), ("pretes", "dont prêtes"), ("noncom", "non commencées"),
+              ("Picking", None), ("hpr", "Heures à faire"), ("tp", "Taux de charge"),
+              ("SILO", None), ("hsr", "Heures à faire"), ("ts", "Taux de charge"),
+              ("Quai", None), ("blocs", "Blocs prévus"), ("tq", "Occupation")]
+    fmt_of = {lab_key: fmt for lab, f, fmt, wk, lab_key in rows if lab_key}
+    rr = HD + 2
+    for key, lab in lignes:
+        if lab is None:
+            for ci in range(5, 14):
+                ws.cell(rr, ci).fill = fill_sec
+            ws.cell(rr, 5, key).font = f_sec
+        else:
+            ws.cell(rr, 5, lab).font = f_b; ws.cell(rr, 5).border = box
+            ws.cell(rr, 5).alignment = Alignment(indent=1)
+            for i, col in enumerate(DDC + ["M"]):
+                src_col = (DC + [WK])[i]
+                x = ws[f"{col}{rr}"]; x.value = f"={DS}{src_col}{rowof[key]}"
+                x.number_format = fmt_of[key]; x.border = box; x.font = f_b; x.alignment = Alignment(horizontal="right")
+            ws[f"M{rr}"].font = f_bold; ws[f"M{rr}"].fill = fill_tot
+            if key in ("tp", "ts", "tq"):
+                rng = f"F{rr}:M{rr}"
+                ws.conditional_formatting.add(rng, CellIsRule(operator="greaterThan", formula=["1"], font=Font(name=FONT, bold=True, color=RED[1]), fill=PatternFill("solid", bgColor=RED[0])))
+                ws.conditional_formatting.add(rng, CellIsRule(operator="between", formula=["0.85", "1"], font=Font(name=FONT, color=ORANGE[1]), fill=PatternFill("solid", bgColor=ORANGE[0])))
+                ws.conditional_formatting.add(rng, CellIsRule(operator="lessThan", formula=["0.85"], font=Font(name=FONT, color=GREEN[1]), fill=PatternFill("solid", bgColor=GREEN[0])))
+        rr += 1
+    last_wk = rr - 1
+    ws.column_dimensions.group("K", "L", hidden=True, outline_level=1)
+    ws.sheet_properties.outlinePr.summaryRight = True
+
+    # ---- graphiques (données de « Détail semaine »), à droite
+    ws_c = ws_det
+    cats = Reference(ws_c, min_col=3, max_col=9, min_row=D0)
     def combo(title_, stack_rows, colors, line_row, ytitle, anchor):
         bar = BarChart(); bar.type = "col"; bar.grouping = "stacked"; bar.overlap = 100; bar.gapWidth = 60
-        for rr, colr in zip(stack_rows, colors):
-            bar.add_data(Reference(ws, min_col=2, max_col=9, min_row=rr), from_rows=True, titles_from_data=True)
+        for rr_, colr in zip(stack_rows, colors):
+            bar.add_data(Reference(ws_c, min_col=2, max_col=9, min_row=rr_), from_rows=True, titles_from_data=True)
             sp = bar.series[-1].graphicalProperties
             sp.solidFill = colr; sp.line.solidFill = colr
         bar.set_categories(cats)
         ln = LineChart()
-        ln.add_data(Reference(ws, min_col=2, max_col=9, min_row=helper[line_row]), from_rows=True, titles_from_data=True)
+        ln.add_data(Reference(ws_c, min_col=2, max_col=9, min_row=helper[line_row]), from_rows=True, titles_from_data=True)
         ln.set_categories(cats)
         s0 = ln.series[0]
         s0.graphicalProperties.line.noFill = True          # pas de trait : un repère par jour
@@ -764,10 +854,10 @@ def build():
         s0.marker.graphicalProperties.line.solidFill = "C00000"
         s0.smooth = False
         for se in list(bar.series) + list(ln.series):   # jours = texte : strRef (sinon 1, 2, 3… sur l'axe)
-            se.cat = AxDataSource(strRef=StrRef(f=f"'Tableau de bord'!$C${D0}:$I${D0}"))
+            se.cat = AxDataSource(strRef=StrRef(f=f"{DS}$C${D0}:$I${D0}"))
         bar += ln
         bar.title = title_; bar.y_axis.title = ytitle
-        bar.height, bar.width = 7.2, 15
+        bar.height, bar.width = 6.6, 15.5
         bar.roundedCorners = False
         bar.legend.position = "b"; bar.legend.overlay = False
         bar.title.overlay = False
@@ -778,84 +868,136 @@ def build():
         bar.y_axis.majorGridlines = None
         ws.add_chart(bar, anchor)
     FAIT, AFAIRE = "70AD47", "ED7D31"
-    combo("Picking : heures faites / à faire vs capacité", [rowof["hpf"], rowof["hpr"]], [FAIT, AFAIRE], "capp", "heures", "L4")
-    combo("SILO : heures faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], [FAIT, AFAIRE], "caps", "heures", "L20")
-    combo("Blocs prévus vs capacité du quai", [rowof["blocs"]], ["4472C4"], "capq", "blocs", "L36")
+    combo("Picking : faites / à faire vs capacité", [rowof["hpf"], rowof["hpr"]], [FAIT, AFAIRE], "capp", "heures", f"O{AY}")
+    combo("SILO : faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], [FAIT, AFAIRE], "caps", "heures", f"O{AY + 13}")
 
-    # impression : une page en largeur, paysage
+    ws.page_setup.orientation = "landscape"; ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1
+    ws.print_area = f"A1:U{max(last_auj, last_wk, AY + 26)}"
+
+    # ---------------- Planning du jour (thème 4, maquette P1 : frise colorée par statut)
+    ws = ws_day
+    H0, H1_ = 5, 22                       # frise de 5h à 22h, 1 colonne = 30 min
+    NF = (H1_ - H0) * 2
+    FC0 = 4                               # 1re colonne de la frise (D)
+    FCL = FC0 + NF - 1
+    fl = lambda ci: get_column_letter(ci)
+    F0L, FLL = fl(FC0), fl(FCL)
+    C_LIV, C_AV, C_HP, C_HS, C_ST, C_CL, C_NL = [fl(FCL + 1 + k) for k in range(7)]
+    C_DEB, C_FIN, C_ECH, C_SRC, C_ECHD = [fl(FCL + 9 + k) for k in range(5)]       # colonnes d'aide masquées
+    LASTC = FCL + 7
+    bandeau(ws, "Planning du jour", LASTC, row_sub=True)
+    ws.row_dimensions[3].height = 26
+    ws["B3"] = "Jour"; ws["B3"].font = lab_font; ws["B3"].alignment = Alignment(horizontal="right", vertical="center")
+    selecteur(ws, f"C3:{fl(FC0 + 11)}3"); ws["C3"] = "=TODAY()"; ws["C3"].number_format = "dddd dd/mm/yyyy"
+    LIST_COL = LASTC + 15
+    for k in range(14):        # liste déroulante : 14 jours à partir du lundi de la semaine en cours (colonne masquée)
+        c = ws.cell(row=1 + k, column=LIST_COL, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{k}"); c.number_format = "dddd dd/mm/yyyy"
+    ws.column_dimensions[fl(LIST_COL)].hidden = True
+    dvd = DataValidation(type="list", formula1=f"${fl(LIST_COL)}$1:${fl(LIST_COL)}$14", allow_blank=False, showErrorMessage=False)
+    ws.add_data_validation(dvd); dvd.add("C3")
+    HR, NMAX = 5, 24
+    R1, RN = HR + 2, HR + 1 + NMAX
+    TR = RN + 1
+    rg = lambda col: f"{col}{R1}:{col}{RN}"
+    resume = (f'=COUNTIFS(PL_Date,INT($C$3))&" créneaux · "&SUM({rg(C_LIV)})&" livraisons · "'
+              f'&IF(SUM({rg(C_LIV)})>0,FIXED(SUMIFS({PL["Prêtes"]},PL_Date,INT($C$3))/SUMIFS({PL["Livraisons"]},PL_Date,INT($C$3))*100,0)&" % prêtes","")'
+              f'&" · picking "&FIXED(SUM({rg(C_HP)}),1)&" h à faire · SILO "&FIXED(SUM({rg(C_HS)}),1)&" h"'
+              f'&IF(INT($C$3)=TODAY()," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),"")'
+              f'&IF(COUNTIFS(PL_Date,INT($C$3))>{NMAX},"  ({NMAX} premiers affichés, voir la feuille Planning)","")')
+    ws.merge_cells(f"{fl(FC0 + 13)}3:{C_NL}3")
+    x = ws[f"{fl(FC0 + 13)}3"]; x.value = resume; x.font = Font(name=FONT, size=11, bold=True, color=NAVY)
+    x.alignment = Alignment(vertical="center")
+    # ligne 4 (masquée) : heure de début de chaque demi-heure de la frise
+    for k in range(NF):
+        ws.cell(4, FC0 + k, H0 + k / 2)
+    ws.row_dimensions[4].hidden = True
+    # en-têtes
+    heads = [("B", "Créneau", 14), ("C", "Échéance", 9)]
+    for col, lab, w in heads:
+        ws.column_dimensions[col].width = w
+    ws.column_dimensions["A"].width = 2
+    for k in range(NF):
+        ws.column_dimensions[fl(FC0 + k)].width = 1.9
+    for col, lab, w in ((C_LIV, "Liv.", 6), (C_AV, "Avancement", 13), (C_HP, "Picking à faire (h)", 10),
+                        (C_HS, "SILO à faire (h)", 9), (C_ST, "Statut", 14), (C_CL, "Clients", 48), (C_NL, "N° livraisons", 55)):
+        ws.column_dimensions[col].width = w
+    for col in (C_DEB, C_FIN, C_ECH, C_SRC, C_ECHD):
+        ws.column_dimensions[col].hidden = True
+    for ci in range(2, LASTC + 1):
+        x = ws.cell(HR, ci); x.font = f_h; x.fill = fill_h; x.border = box
+        x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.row_dimensions[HR].height = 30
+    ws["B5"] = "Créneau"; ws["C5"] = "Échéance"
+    ws.merge_cells(f"{F0L}{HR}:{FLL}{HR}"); ws[f"{F0L}{HR}"] = f"Frise {H0}h → {H1_}h"
+    for col, lab in ((C_LIV, "Liv."), (C_AV, "Avancement"), (C_HP, "Picking à faire (h)"), (C_HS, "SILO à faire (h)"),
+                     (C_ST, "Statut"), (C_CL, "Clients"), (C_NL, "N° livraisons")):
+        ws[f"{col}{HR}"] = lab
+    ws[f"{C_CL}{HR}"].alignment = ws[f"{C_NL}{HR}"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    # ligne 6 : graduation des heures
+    hour_side = Side(style="thin", color="C9D3E0")
+    for k in range(NF):
+        x = ws.cell(HR + 1, FC0 + k)
+        if k % 2 == 0:
+            x.value = f"{H0 + k // 2}h"; x.font = Font(name=FONT, size=8, color=C_MUTED)
+            x.alignment = Alignment(horizontal="left")
+        x.border = Border(left=hour_side if k % 2 == 0 else None, bottom=thin)
+    for ci in (2, 3) + tuple(range(FCL + 1, LASTC + 1)):
+        ws.cell(HR + 1, ci).border = Border(bottom=thin)
+    ws.row_dimensions[HR + 1].height = 13
+    # lignes des créneaux
+    idx = lambda qc, rr: f'IFERROR(INDEX({PL[qc]},MATCH(INT($C$3)&"|"&{rr - HR - 1},PL_Cle,0)),"")'
+    for rr in range(R1, RN + 1):
+        ws.row_dimensions[rr].height = 20
+        vals = [("B", idx("Créneau", rr) + '&""', None), (C_ECHD, idx("Échéance prépa", rr), "dd/mm hh:mm"),
+                ("C", f'=IF(ISNUMBER({C_ECHD}{rr}),{C_ECHD}{rr},"")', "hh:mm"),
+                (C_LIV, idx("Livraisons", rr), FMT["int"]), (C_AV, idx("Avancement", rr), FMT["pct"]),
+                (C_HP, idx("Hr picking à faire", rr), "0.0"), (C_HS, idx("Hr SILO à faire", rr), "0.0"),
+                (C_CL, idx("Clients", rr) + '&""', None), (C_NL, idx("N° livraisons", rr) + '&""', None),
+                (C_DEB, idx("Début (h)", rr), "0.00"), (C_FIN, idx("Fin (h)", rr), "0.00"),
+                (C_ECH, f'=IF(ISNUMBER({C_ECHD}{rr}),ROUND(MOD({C_ECHD}{rr},1)*1440,0)/60,"")', "0.00"),
+                (C_SRC, idx("Statut", rr) + '&""', None),
+                (C_ST, f'=IF($B{rr}="","",IF(OR(LEFT({C_SRC}{rr},4)="Tout",LEFT({C_SRC}{rr},4)="Prêt"),"Tout est prêt",'
+                       f'IF(AND(ISNUMBER({C_ECHD}{rr}),{C_ECHD}{rr}<NOW()),"En retard","À préparer")))', None)]
+        for col, v, fmt in vals:
+            x = ws[f"{col}{rr}"]; x.value = "=" + v if not v.startswith("=") else v
+            x.font = f_b; x.alignment = Alignment(vertical="center")
+            if fmt:
+                x.number_format = fmt
+        ws[f"B{rr}"].font = f_bold
+        ws[f"C{rr}"].alignment = Alignment(horizontal="center", vertical="center")
+        ws[f"{C_ST}{rr}"].font = f_bold; ws[f"{C_ST}{rr}"].alignment = Alignment(horizontal="center", vertical="center")
+        ws[f"{C_CL}{rr}"].alignment = Alignment(vertical="center", indent=1, shrink_to_fit=True)
+        for ci in [2, 3] + list(range(FCL + 1, LASTC + 1)):
+            ws.cell(rr, ci).border = box
+        for k in range(NF):
+            ws.cell(rr, FC0 + k).border = Border(left=hour_side if k % 2 == 0 else None, bottom=Side(style="thin", color="EDF1F6"))
+    ws.cell(TR, 2, "Total").font = f_bold
+    for col, fmt in ((C_LIV, FMT["int"]), (C_HP, "0.0"), (C_HS, "0.0")):
+        x = ws[f"{col}{TR}"]; x.value = f"=SUM({rg(col)})"; x.number_format = fmt; x.font = f_bold; x.fill = fill_tot; x.border = box
+    # frise : échéance (bleu marine), créneau coloré par statut, demi-heure en cours (orange pâle)
+    FR = f"{F0L}{R1}:{FLL}{RN}"
+    t_ = f"{F0L}$4"
+    ws.conditional_formatting.add(FR, FormulaRule(formula=[f"AND(ISNUMBER(${C_ECH}{R1}),${C_ECH}{R1}>={t_},${C_ECH}{R1}<{t_}+0.5)"],
+                                                  fill=PatternFill("solid", bgColor=NAVY), stopIfTrue=True))
+    dans = f"ISNUMBER(${C_DEB}{R1}),ISNUMBER(${C_FIN}{R1}),{t_}+0.5>${C_DEB}{R1},{t_}<${C_FIN}{R1}"
+    for statut, colr in (("En retard", "C00000"), ("Tout est prêt", "70AD47"), ("À préparer", "ED7D31")):
+        ws.conditional_formatting.add(FR, FormulaRule(formula=[f'AND({dans},${C_ST}{R1}="{statut}")'],
+                                                      fill=PatternFill("solid", bgColor=colr), stopIfTrue=True))
+    ws.conditional_formatting.add(f"{F0L}{HR + 1}:{FLL}{RN}", FormulaRule(
+        formula=[f"AND(INT($C$3)=TODAY(),MOD(NOW(),1)*24>={t_},MOD(NOW(),1)*24<{t_}+0.5)"], fill=PatternFill("solid", bgColor="FCE4D6")))
+    st_rng = rg(C_ST)
+    for statut, (bg, fg) in (("En retard", RED), ("Tout est prêt", GREEN), ("À préparer", ORANGE)):
+        ws.conditional_formatting.add(st_rng, FormulaRule(formula=[f'{C_ST}{R1}="{statut}"'],
+                                                          font=Font(name=FONT, bold=True, color=fg), fill=PatternFill("solid", bgColor=bg)))
+    ws.conditional_formatting.add(rg(C_AV), DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="70AD47"))
+    ws.freeze_panes = f"D{R1}"
     ws.page_setup.orientation = "landscape"; ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr.fitToPage = True; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
-    ws.print_area = f"A1:T{max(hr_, 54)}"
-    ws.sheet_view.showGridLines = False
-    ws.sheet_view.zoomScale = 90
-
-    # ---------------- Planning du jour
-    ws = ws_day
-    title(ws, "Planning de chargement du jour")
-    ws.row_dimensions[4].height = 24
-    ws["B4"] = "Jour"; ws["B4"].font = Font(name=FONT, size=11, bold=True); ws["B4"].alignment = Alignment(horizontal="right", vertical="center")
-    ws.merge_cells("C4:E4")
-    ws["C4"] = "=TODAY()"; ws["C4"].number_format = "dddd dd/mm/yyyy"
-    for cc in ("C4", "D4", "E4"):
-        ws[cc].fill = fill_in; ws[cc].border = box
-    ws["C4"].font = Font(name=FONT, size=13, bold=True, color="0000FF"); ws["C4"].alignment = Alignment(horizontal="center", vertical="center")
-    # liste déroulante : les 14 jours à partir du lundi de la semaine en cours (colonne Z masquée) ; une autre date peut être tapée
-    for k in range(14):
-        c = ws.cell(row=1 + k, column=26, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{k}"); c.number_format = "dddd dd/mm/yyyy"
-    ws.column_dimensions["Z"].hidden = True
-    dvd = DataValidation(type="list", formula1="$Z$1:$Z$14", allow_blank=False, showErrorMessage=False)
-    pass  # (note retirée)
-    ws.add_data_validation(dvd); dvd.add("C4")
-    pcols = [("Créneau", "Créneau", None, 14), ("Échéance prépa", "Échéance prépa", "hh:mm", 11), ("Livraisons", "Livraisons", FMT["int"], 10),
-             ("Prêtes", "Prêtes", FMT["int"], 8), ("Non commencées", "Non commencées", FMT["int"], 11),
-             ("Pal SILO à faire", "Pal SILO à faire", FMT["int"], 10), ("Colis picking à faire", "Colis picking à faire", FMT["int"], 11),
-             ("Hr SILO à faire", "Hr SILO à faire", FMT["dec"], 10), ("Hr picking à faire", "Hr picking à faire", FMT["dec"], 10),
-             ("Avancement", "Avancement", FMT["pct"], 12), ("Palettes prévues", "Palettes prévues", FMT["int"], 10),
-             ("Blocs prévus", "Blocs prévus", FMT["int"], 9), ("Non affrétées", "Non affrétées", FMT["int"], 10),
-             ("Statut", "Statut", None, 16), ("Clients", "Clients", None, 55), ("N° livraisons", "N° livraisons", None, 60)]
-    HR = 11
-    header_row(ws, HR, 2, ["N°"] + [p[0] for p in pcols], [5] + [p[3] for p in pcols])
-    NMAX = 24
-    for i in range(1, NMAX + 1):
-        rr = HR + i
-        ws.cell(row=rr, column=2, value=i).font = f_sub
-        for k, (lab, qc, fmt, _) in enumerate(pcols):
-            col = 3 + k
-            cl = PL[qc]
-            v = f'=IFERROR(INDEX({cl},MATCH(INT($C$4)&"|"&$B{rr},PL_Cle,0)),"")'
-            c = ws.cell(row=rr, column=col, value=v); c.font = f_b; c.border = box
-            if fmt:
-                c.number_format = fmt
-    tr_ = HR + NMAX + 1
-    ws.cell(row=tr_, column=2, value="Total").font = f_bold
-    for k, (lab, qc, fmt, _) in enumerate(pcols):
-        col = 3 + k; L_ = get_column_letter(col)
-        if fmt in (FMT["int"], FMT["dec"]):
-            c = ws.cell(row=tr_, column=col, value=f"=SUM({L_}{HR + 1}:{L_}{HR + NMAX})"); c.number_format = fmt; c.font = f_bold; c.fill = fill_tot
-    av = get_column_letter(3 + 9); st = get_column_letter(3 + 13)
-    T_ = lambda k: f"{get_column_letter(3 + k)}{tr_}"         # total d'une colonne de pcols
-    rg = lambda k: f"{get_column_letter(3 + k)}{HR + 1}:{get_column_letter(3 + k)}{HR + NMAX}"
-    late = f'SUMPRODUCT(ISNUMBER({rg(1)})*({rg(1)}<NOW())*(LEFT({rg(13)},4)<>"Tout"))'
-    tile(ws, "C", "D", 6, "Créneaux du jour", "=COUNTIFS(PL_Date,INT($C$4))", FMT["int"],
-         f'=IF(C7>{NMAX},"Plus de {NMAX} : voir la feuille Planning","")')
-    tile(ws, "E", "G", 6, "Livraisons", f"={T_(2)}", FMT["int"], f'={T_(3)}&" prêtes · "&{T_(4)}&" non commencées"')
-    tile(ws, "H", "I", 6, "Prêtes", f'=IF({T_(2)}>0,{T_(3)}/{T_(2)},"–")', FMT["pct"], f'={T_(2)}-{T_(3)}&" restent à préparer"')
-    tile(ws, "J", "L", 6, "Heures picking à faire", f"={T_(8)}", "0.0", f'=IF(INT($C$4)=TODAY(),"Fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),"SILO : "&FIXED({T_(7)},1)&" h à faire")',
-         rate=f"IF(pCapaPick>0,{T_(8)}/pCapaPick,\"\")")
-    tile(ws, "M", "N", 6, "Blocs prévus", f"={T_(11)}", FMT["int"], f'={T_(10)}&" palettes · "&{T_(12)}&" non affrétées"')
-    tile(ws, "O", "P", 6, "En retard", f"={late}", FMT["int"], "échéance passée, pas prêt", alert=f"{late}>0")
-    pass  # (note retirée)
-    ws.conditional_formatting.add(f"C{HR + 1}:{get_column_letter(3 + len(pcols) - 1)}{HR + NMAX}",
-        FormulaRule(formula=[f'AND(ISNUMBER($D{HR + 1}),$D{HR + 1}<NOW(),LEFT(${st}{HR + 1},4)<>"Tout")'],
-                    font=Font(color=RED[1]), fill=PatternFill("solid", bgColor="FDE9EC")))
-    ws.conditional_formatting.add(f"{av}{HR + 1}:{av}{HR + NMAX}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="63BE7B"))
-    ws.conditional_formatting.add(f"{st}{HR + 1}:{st}{HR + NMAX}", FormulaRule(formula=[f'LEFT({st}{HR + 1},4)="Tout"'], font=Font(name=FONT, color="006100", bold=True)))
-    ws.conditional_formatting.add(f"{st}{HR + 1}:{st}{HR + NMAX}", FormulaRule(formula=[f'{st}{HR + 1}="A préparer"'], font=Font(name=FONT, color="9C5700", bold=True)))
-    ws.freeze_panes = f"C{HR + 1}"
-    ws.column_dimensions["A"].width = 2
+    ws.print_area = f"A1:{C_NL}{TR}"
 
     # couleurs d'onglets : tableaux de bord / saisie / données / référentiels
-    for w_, colr in ((ws_dash, "1F3A5F"), (ws_day, "1F3A5F"), (ws_par, "FFC000"), (ws_eq, "FFC000"), (ws_aff, "FFC000"),
+    for w_, colr in ((ws_dash, "1F3A5F"), (ws_day, "1F3A5F"), (ws_det, "2F5D8A"), (ws_par, "FFC000"), (ws_eq, "FFC000"), (ws_aff, "FFC000"),
                      (ws_likp, "FFC000"), (ws_lst, "BFBFBF"), (ws_art, "BFBFBF"), (ws_mlgt, "BFBFBF"), (ws_help, "70AD47")):
         w_.sheet_properties.tabColor = colr
     for w_ in ws_q.values():
@@ -1091,8 +1233,8 @@ def write_zip(path, files):
 # ---------------------------------------------------------------- macros et boutons (.xlsm)
 BUTTONS = {
     # feuille : [(macro, texte, (col0, ligne0, col1, ligne1) en index 0, couleur)]
-    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (11, 0, 15, 2), "2F5D8A")],
-    "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (6, 2, 9, 5), "2F5D8A")],
+    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (14, 0, 17, 1), "2F5D8A")],
+    "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (39, 0, 41, 1), "2F5D8A")],
     "Collage affrètement": [("CollerAffretement", "▶  Coller depuis Access et actualiser", (0, 1, 5, 4), "2F5D8A"),
                             ("EffacerCollageAffretement", "Effacer le collage", (5, 1, 7, 4), "8A8F98")],
 }
