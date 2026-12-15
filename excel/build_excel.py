@@ -1,0 +1,751 @@
+# -*- coding: utf-8 -*-
+"""Génère Flux_Hebdo_PowerQuery.xlsx : l'équivalent Excel de l'app (V1 : VL06O, LIKP, base affrètement).
+
+Les requêtes Power Query (dossier powerquery/*.pq) sont intégrées au classeur (DataMashup) :
+dans Excel, Données > Actualiser tout suffit.
+
+    python3 excel/build_excel.py
+"""
+import base64, io, json, os, re, struct, sys, uuid, zipfile
+from datetime import time
+
+from openpyxl import Workbook
+from openpyxl.chart import BarChart, LineChart, Reference
+from openpyxl.comments import Comment
+from openpyxl.formatting.rule import CellIsRule, DataBarRule, FormulaRule
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.table import Table, TableStyleInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PQ_DIR = os.path.join(HERE, "powerquery")
+OUT = os.path.join(HERE, "Flux_Hebdo_PowerQuery.xlsx")
+APP = os.path.join(ROOT, "index.html")
+VERSION = "1.0.0"
+
+FONT = "Arial"
+C_TITLE = "1F3A5F"
+C_HEAD = "2F5D8A"
+C_INPUT = "FFF2CC"     # cellules à renseigner
+C_SECTION = "DCE6F1"
+C_MUTED = "6B7280"
+
+f_title = Font(name=FONT, size=16, bold=True, color=C_TITLE)
+f_sub = Font(name=FONT, size=10, italic=True, color=C_MUTED)
+f_h = Font(name=FONT, size=10, bold=True, color="FFFFFF")
+f_b = Font(name=FONT, size=10)
+f_bold = Font(name=FONT, size=10, bold=True)
+f_input = Font(name=FONT, size=10, color="0000FF")
+f_sec = Font(name=FONT, size=11, bold=True, color=C_TITLE)
+fill_h = PatternFill("solid", fgColor=C_HEAD)
+fill_in = PatternFill("solid", fgColor=C_INPUT)
+fill_sec = PatternFill("solid", fgColor=C_SECTION)
+fill_tot = PatternFill("solid", fgColor="F2F2F2")
+thin = Side(style="thin", color="D0D7E2")
+box = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+FMT = {"date": "dd/mm/yyyy", "datetime": "dd/mm/yyyy hh:mm", "int": "#,##0", "dec": "#,##0.00", "pct": "0%", "text": "@"}
+
+
+# ---------------------------------------------------------------- données de l'app
+def app_refs():
+    s = open(APP, encoding="utf-8").read()
+    ref = json.loads(re.search(r"window\.REF_DEFAULT = (\{.*?\});\s*\n", s).group(1))
+    tr = re.search(r"const TRANSP_DEFAULT = \{(.*?)\};", s, re.S).group(1)
+    transp = [(int(k), v) for k, v in re.findall(r"(\d+): '([^']*)'", tr)]
+    return ref, transp
+
+
+# ---------------------------------------------------------------- requêtes M
+FUNCTIONS = ["fxParam", "fxText", "fxNum", "fxNorm", "fxCompact", "fxArt", "fxDate", "fxTime", "fxCol", "fxPick",
+             "fxMotCle", "fxListe"]
+CONN_ONLY = ["Articles", "MLGT", "LIKP", "Affretement"]
+LOADED = ["Preparation", "Livraisons", "Planning"]          # chargées dans un tableau (même nom)
+LOAD_SHEET = {"Preparation": "Préparation", "Livraisons": "Livraisons", "Planning": "Planning"}
+
+
+def read_pq(name):
+    return open(os.path.join(PQ_DIR, name + ".pq"), encoding="utf-8").read().strip()
+
+
+def split_top(s):
+    out, depth, cur, q = [], 0, "", False
+    for ch in s:
+        if ch == '"':
+            q = not q
+        if not q:
+            if ch in "[({":
+                depth += 1
+            elif ch in "])}":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                out.append(cur); cur = ""; continue
+        cur += ch
+    if cur.strip():
+        out.append(cur)
+    return out
+
+
+def m_columns(name, marker):
+    """Colonnes (nom, type) d'un « type table [...] » de la requête, repéré par le texte qui le précède."""
+    src = read_pq(name)
+    i = src.index(marker)
+    i = src.index("type table [", i) + len("type table [")
+    depth, j = 1, i
+    while depth:
+        depth += {"[": 1, "]": -1}.get(src[j], 0); j += 1
+    cols = []
+    for part in split_top(src[i:j - 1]):
+        k, t = part.split("=", 1)
+        k = k.strip()
+        k = k[2:-1] if k.startswith('#"') else k
+        cols.append((k, t.strip().replace("nullable ", "")))
+    return cols
+
+
+def query_columns():
+    prep = m_columns("Preparation", "Calc = Table.FromRecords")
+    livr = m_columns("Livraisons", "Type = type table")
+    plan = [("Clé", "text"), ("Rang", "number")] + m_columns("Planning", "T0 = Table.FromRecords")
+    return {"Preparation": prep, "Livraisons": livr, "Planning": plan}
+
+
+def fmt_for(col, typ):
+    if typ == "date":
+        return FMT["date"]
+    if typ == "datetime":
+        return FMT["datetime"]
+    if typ == "number":
+        if col.startswith("Hr ") or col.startswith("Poids"):
+            return FMT["dec"]
+        if col == "Avancement":
+            return FMT["pct"]
+        return FMT["int"]
+    return None
+
+
+# ---------------------------------------------------------------- helpers feuille
+def header_row(ws, row, col, labels, widths=None):
+    for i, lab in enumerate(labels):
+        c = ws.cell(row=row, column=col + i, value=lab)
+        c.font, c.fill, c.alignment, c.border = f_h, fill_h, Alignment(horizontal="center", vertical="center", wrap_text=True), box
+        if widths:
+            ws.column_dimensions[get_column_letter(col + i)].width = widths[i]
+
+
+def add_table(ws, name, ref, style="TableStyleLight9"):
+    t = Table(displayName=name, ref=ref)
+    t.tableStyleInfo = TableStyleInfo(name=style, showRowStripes=True)
+    ws.add_table(t)
+    return t
+
+
+def data_table(ws, name, row, col, headers, rows, widths=None, input_cols=(), fmts=None):
+    header_row(ws, row, col, headers, widths)
+    rows = rows or [[None] * len(headers)]
+    for r, vals in enumerate(rows, start=1):
+        for k, v in enumerate(vals):
+            c = ws.cell(row=row + r, column=col + k, value=v)
+            c.font = f_input if k in input_cols else f_b
+            if k in input_cols:
+                c.fill = fill_in
+            if fmts and fmts.get(k):
+                c.number_format = fmts[k]
+    ref = f"{get_column_letter(col)}{row}:{get_column_letter(col + len(headers) - 1)}{row + len(rows)}"
+    add_table(ws, name, ref)
+    return row + len(rows)
+
+
+def title(ws, text, sub=None):
+    ws["A1"] = text; ws["A1"].font = f_title
+    if sub:
+        ws["A2"] = sub; ws["A2"].font = f_sub
+    ws.sheet_view.showGridLines = False
+
+
+def dname(wb, name, ref):
+    wb.defined_names[name] = DefinedName(name, attr_text=ref)
+
+
+# ---------------------------------------------------------------- classeur
+def build():
+    ref, transp = app_refs()
+    qcols = query_columns()
+    wb = Workbook()
+    ws_help = wb.active; ws_help.title = "Mode d'emploi"
+    ws_dash = wb.create_sheet("Tableau de bord")
+    ws_day = wb.create_sheet("Planning du jour")
+    ws_par = wb.create_sheet("Paramètres")
+    ws_aff = wb.create_sheet("Collage affrètement")
+    ws_likp = wb.create_sheet("Collage LIKP")
+    ws_q = {q: wb.create_sheet(LOAD_SHEET[q]) for q in ["Livraisons", "Planning", "Preparation"]}
+    ws_lst = wb.create_sheet("Listes")
+    ws_art = wb.create_sheet("Réf Articles")
+    ws_mlgt = wb.create_sheet("Réf MLGT")
+
+    # ---------------- Paramètres
+    ws = ws_par
+    title(ws, "Paramètres", "Cellules jaunes à renseigner. Les chemins sont lus par Power Query : après une modification, Données > Actualiser tout.")
+    params = [
+        ("Fichier VL06O", r"C:\Flux\VL06O.XLSX", "Extraction SAP VL06O (lue sur la première feuille). Chemin complet du fichier."),
+        ("Fichier LIKP (optionnel)", "", "Extraction LIKP avec en-têtes (VBELN, LDDAT, LDUHR). Vide = seulement le tableau de la feuille Collage LIKP."),
+        ("Fichier Article (optionnel)", "", "FichierArticle.XLSX. Vide = référentiel intégré (feuille Réf Articles)."),
+        ("Fichier MLGT (optionnel)", "", "MLGT.XLSX (MATNR, LGPLA). Vide = référentiel intégré (feuille Réf MLGT)."),
+        ("Base affrètement Access (optionnel)", "", "Chemin de la base .accdb / .mdb. Vide = tableau collé dans la feuille Collage affrètement."),
+        ("Table ou requête Access", "", "Nom de la table ou de la requête Access qui donne l'export (affret, Prep, Code Depot, Liv, …)."),
+        ("Site des départs directs", "Compans", "Livraisons des codes dépôt / clients de la feuille Listes : listées à part, hors totaux."),
+        ("Cadence SILO (pal/h)", 18, "Hr SILO = Pal SILO ÷ cadence."),
+        ("Cadence picking Entrepôt, GMS, Allotie, Interco (colis/h)", 400, "Hr picking = colis picking ÷ cadence du circuit."),
+        ("Cadence picking Export (colis/h)", 750, ""),
+        ("Cadence picking MDD (colis/h)", 1300, ""),
+        ("Durée d'un créneau LIKP (h)", 2, "L'heure LIKP est le début d'un créneau (8h → 8h–10h)."),
+        ("Préparation finie avant le créneau (min)", 30, "Échéance de préparation = début du créneau − marge."),
+        ("Échéance calée sur (début / fin du créneau)", "début", "« début » ou « fin »."),
+        ("Heure de chargement estimée sans LIKP", "12:00", "Échéance estimée le jour même à cette heure si la livraison n'a pas de créneau."),
+        ("Capacité quai expédition (blocs / jour)", 450, "Blocs (places au sol) au quai d'expédition, comparés aux blocs prévus par l'affrètement."),
+    ]
+    r0 = 4
+    header_row(ws, r0, 1, ["Paramètre", "Valeur", "Aide"], [52, 34, 90])
+    for i, (k, v, h) in enumerate(params, start=1):
+        ws.cell(row=r0 + i, column=1, value=k).font = f_b
+        c = ws.cell(row=r0 + i, column=2, value=v); c.font, c.fill = f_input, fill_in
+        if isinstance(v, str):
+            c.number_format = "@"
+        ws.cell(row=r0 + i, column=3, value=h).font = f_sub
+    add_table(ws, "tParam", f"A{r0}:C{r0 + len(params)}")
+    prow = {k: r0 + i for i, (k, _, _) in enumerate(params, start=1)}
+    dname(wb, "pCapaQuai", f"'Paramètres'!$B${prow['Capacité quai expédition (blocs / jour)']}")
+    dv = DataValidation(type="list", formula1='"début,fin"', allow_blank=False)
+    ws.add_data_validation(dv); dv.add(f"B{prow['Échéance calée sur (début / fin du créneau)']}")
+
+    # équipes et jours (utilisés par les formules du tableau de bord)
+    r = r0 + len(params) + 3
+    ws.cell(row=r - 1, column=1, value="Équipes de picking (préparateurs)").font = f_sec
+    eq_head = ["Équipe", "Début", "Fin", "Personnes", "Durée (h)", "Heures / jour"]
+    def teams(r, name, rows):
+        header_row(ws, r, 1, eq_head)
+        for i, (n, d, f, p) in enumerate(rows, start=1):
+            rr = r + i
+            ws.cell(row=rr, column=1, value=n).font = f_input
+            for col, val in ((2, d), (3, f)):
+                c = ws.cell(row=rr, column=col, value=val); c.number_format = "hh:mm"; c.font, c.fill = f_input, fill_in
+            c = ws.cell(row=rr, column=4, value=p); c.font, c.fill = f_input, fill_in
+            c = ws.cell(row=rr, column=5, value=f"=IF(C{rr}<B{rr},C{rr}+1-B{rr},C{rr}-B{rr})*24"); c.number_format = "0.0"; c.font = f_b
+            c = ws.cell(row=rr, column=6, value=f"=D{rr}*E{rr}"); c.number_format = "0.0"; c.font = f_b
+        last = r + len(rows)
+        add_table(ws, name, f"A{r}:F{last}")
+        return r + 1, last
+    a, b = teams(r, "tEquipesPick", [("Matin", time(5, 0), time(12, 30), 2), ("Après-midi", time(12, 30), time(20, 0), 2)])
+    rs = b + 2
+    ws.cell(row=rs, column=1, value="Capacité picking (h / jour travaillé)").font = f_bold
+    c = ws.cell(row=rs, column=2, value=f"=SUM(F{a}:F{b})"); c.number_format = "0.0"; c.font = f_bold
+    ws.cell(row=rs + 1, column=1, value="Préparateurs sur la journée").font = f_b
+    ws.cell(row=rs + 1, column=2, value=f"=SUM(D{a}:D{b})").font = f_b
+    ws.cell(row=rs + 2, column=1, value="Durée moyenne d'un poste (h)").font = f_b
+    c = ws.cell(row=rs + 2, column=2, value=f"=IF(B{rs + 1}>0,B{rs}/B{rs + 1},7.5)"); c.number_format = "0.0"; c.font = f_b
+    dname(wb, "pCapaPick", f"'Paramètres'!$B${rs}")
+    dname(wb, "pNbPrep", f"'Paramètres'!$B${rs + 1}")
+    dname(wb, "pHPoste", f"'Paramètres'!$B${rs + 2}")
+
+    r = rs + 5
+    ws.cell(row=r - 1, column=1, value="Équipes SILO (caristes)").font = f_sec
+    a, b = teams(r, "tEquipesSilo", [("Matin", time(5, 0), time(12, 30), 1), ("Après-midi", time(12, 30), time(20, 0), 1), ("Nuit", time(20, 0), time(3, 30), 1)])
+    rs2 = b + 2
+    ws.cell(row=rs2, column=1, value="Capacité SILO (h / jour travaillé)").font = f_bold
+    c = ws.cell(row=rs2, column=2, value=f"=SUM(F{a}:F{b})"); c.number_format = "0.0"; c.font = f_bold
+    dname(wb, "pCapaSilo", f"'Paramètres'!$B${rs2}")
+
+    r = rs2 + 3
+    ws.cell(row=r - 1, column=1, value="Jours travaillés (1 = oui, 0 = non)").font = f_sec
+    header_row(ws, r, 1, ["Jour", "Travaillé"])
+    for i, (j, t) in enumerate(zip(["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"], [1, 1, 1, 1, 1, 0, 0]), start=1):
+        ws.cell(row=r + i, column=1, value=j).font = f_b
+        c = ws.cell(row=r + i, column=2, value=t); c.font, c.fill = f_input, fill_in
+    add_table(ws, "tJours", f"A{r}:B{r + 7}")
+    dname(wb, "pJours", f"'Paramètres'!$B${r + 1}:$B${r + 7}")
+    ws.freeze_panes = "A5"
+
+    # ---------------- Collage affrètement
+    ws = ws_aff
+    title(ws, "Collage de la base affrètement",
+          "Collez les lignes de l'export Access à partir de la cellule A5 (sans les en-têtes, ou avec : la ligne d'en-têtes collée est ignorée). Le tableau s'agrandit tout seul.")
+    ws["A3"] = "Colonnes attendues, dans cet ordre (export complet). Inutile si le paramètre « Base affrètement Access » est renseigné."; ws["A3"].font = f_sub
+    aff_cols = ["affret", "Prep", "Code Depot", "Liv", "Date enlevement", "code transporteur", "Nom transporteur", "CodeClient",
+                "nom", "ville", "rue", "rue 4", "cp", "NbPalettes_Ent", "NbCouches_Ent", "NbColis_Detail", "NbCartons_PK",
+                "poids taxable", "Pds brut", "blocs", "Palettes", "commentaires"]
+    widths = [8, 7, 10, 13, 14, 10, 24, 11, 30, 18, 24, 16, 8, 10, 10, 10, 10, 10, 10, 8, 9, 40]
+    data_table(ws, "tAffretement", 4, 1, aff_cols, None, widths, fmts={4: FMT["date"]})
+    ws.freeze_panes = "A5"
+
+    # ---------------- Collage LIKP
+    ws = ws_likp
+    title(ws, "Heures de chargement (LIKP)",
+          "Collez ici les livraisons et leurs date / heure de chargement, ou saisissez l'heure d'une livraison sans créneau. Ce tableau est prioritaire sur le fichier LIKP.")
+    ws["A3"] = "Exemple de ligne : 80012345 · 01/10/2026 · 08:00 (début du créneau 8h–10h). Les heures « 00:00 » sont ignorées."; ws["A3"].font = f_sub
+    data_table(ws, "tLIKP", 4, 1, ["Livraison", "Date de chargement", "Heure de chargement", "Itinéraire"], None,
+               [16, 20, 20, 14], input_cols=(0, 1, 2, 3), fmts={0: "@", 1: FMT["date"], 2: "hh:mm"})
+    ws.freeze_panes = "A5"
+
+    # ---------------- Listes
+    ws = ws_lst
+    title(ws, "Listes", "Mots-clés et correspondances modifiables. Comparaison sans espaces ni casse : « Plateforme38 » = « PLATEFORME 38 ».")
+    data_table(ws, "tInterco", 4, 1, ["Mot-clé interco"], [["PLATEFORME 38"], ["COMPANS"], ["MCCORMICK"]], [22], input_cols=(0,))
+    data_table(ws, "tDepotsExt", 4, 3, ["Code dépôt départ direct"], [["540"]], [24], input_cols=(0,), fmts={0: "@"})
+    data_table(ws, "tClientsExt", 4, 5, ["Client départ direct (mot-clé)"], [["COLRUYT"]], [28], input_cols=(0,))
+    data_table(ws, "tCreneauxClients", 4, 7, ["Client (mot-clé)", "Début", "Fin", "Prêt pour (début / fin)"],
+               [["PLATEFORME 38", time(6, 0), time(8, 0), "début"], ["COMPANS", time(6, 0), time(15, 0), "fin"]],
+               [20, 9, 9, 22], input_cols=(0, 1, 2, 3), fmts={1: "hh:mm", 2: "hh:mm"})
+    ws.cell(row=3, column=7, value="Créneaux fixes : prioritaires sur la LIKP.").font = f_sub
+    data_table(ws, "tTransporteurs", 4, 12, ["Code", "Transporteur"], [[k, v] for k, v in transp], [8, 34], input_cols=(0, 1))
+    ws.cell(row=3, column=12, value="Utilisé si l'export n'a pas le nom du transporteur.").font = f_sub
+    mags = sorted(ref["magasins"].items())
+    data_table(ws, "tMagasins", 4, 15, ["Magasin", "Lieu"], [[k, v] for k, v in mags], [10, 16], input_cols=(0, 1), fmts={0: "@"})
+
+    # ---------------- Référentiels intégrés
+    ws = ws_art
+    title(ws, "Référentiel articles (intégré)", f"Extrait du Fichier Article du {ref['date']} (UQA = PAL, hors ROH et ZNVM). Remplacé par le fichier si le paramètre « Fichier Article » est renseigné.")
+    arts = sorted(ref["articles"].items(), key=lambda kv: kv[0])
+    data_table(ws, "tArticles", 4, 1, ["Article", "TyAr", "UQA", "UQ", "UQ/PAL", "Marque", "Format"],
+               [[k, v[0], v[1], v[2], v[3], v[4], v[5]] for k, v in arts], [20, 8, 7, 7, 9, 18, 14], fmts={0: "@"})
+    ws.freeze_panes = "A5"
+    ws = ws_mlgt
+    title(ws, "Emplacements de picking MLGT (intégré)", "Remplacé par le fichier si le paramètre « Fichier MLGT » est renseigné.")
+    data_table(ws, "tMLGT", 4, 1, ["Article", "Emplacement"], [[k, v] for k, v in sorted(ref["mlgt"].items())], [20, 16], fmts={0: "@"})
+    ws.freeze_panes = "A5"
+
+    # ---------------- Tableaux chargés par Power Query
+    qinfo = {}
+    for q in ["Livraisons", "Planning", "Preparation"]:
+        ws = ws_q[q]
+        cols = qcols[q]
+        for i, (cn, ct) in enumerate(cols, start=1):
+            c = ws.cell(row=1, column=i, value=cn)
+            c.font = f_bold
+            f = fmt_for(cn, ct)
+            if f:
+                ws.cell(row=2, column=i).number_format = f
+            ws.column_dimensions[get_column_letter(i)].width = max(10, min(28, len(cn) + 3))
+        if q == "Planning":
+            ws.column_dimensions[get_column_letter(len(cols))].width = 60
+        ref_ = f"A1:{get_column_letter(len(cols))}2"
+        add_table(ws, q, ref_, "TableStyleMedium2")
+        ws.freeze_panes = "B2" if q != "Planning" else "D2"
+        qinfo[q] = {"sheet": LOAD_SHEET[q], "cols": [c for c, _ in cols], "ref": ref_}
+
+    # noms de colonnes (plages entières : insensibles au nombre de lignes chargées)
+    L = {cn: f"'Livraisons'!${get_column_letter(i)}:${get_column_letter(i)}" for i, (cn, _) in enumerate(qcols["Livraisons"], start=1)}
+    PL = {cn: f"'Planning'!${get_column_letter(i)}:${get_column_letter(i)}" for i, (cn, _) in enumerate(qcols["Planning"], start=1)}
+
+    def nm(prefix, cn):
+        s = cn
+        for a_, b_ in (("é", "e"), ("è", "e"), ("ê", "e"), ("à", "a"), ("ô", "o"), ("ç", "c"), ("°", "")):
+            s = s.replace(a_, b_)
+        return prefix + re.sub(r"[^A-Za-z0-9]+", "_", s).strip("_")
+    used_L = ["Date chargement", "Dans les totaux", "Statut prépa", "Nb postes", "Colis", "Pal SILO", "Pal SILO à faire",
+              "Colis picking", "Colis picking à faire", "Hr SILO", "Hr SILO à faire", "Hr picking", "Hr picking à faire",
+              "Source créneau", "Affrétée", "Palettes prévues", "Blocs prévus", "Poids brut (kg)", "Interco", "Postes sans fiche article"]
+    N = {}
+    for cn in used_L:
+        N[cn] = nm("L_", cn); dname(wb, N[cn], L[cn])
+    dname(wb, "PL_Date", PL["Date chargement"]); dname(wb, "PL_Cle", PL["Clé"])
+
+    # ---------------- Tableau de bord
+    ws = ws_dash
+    title(ws, "Flux Hebdo Dépôt · Préparation et chargements",
+          "Semaine jour par jour. VL06O = avancement, LIKP = créneaux, base affrètement = palettes et blocs prévus. Données > Actualiser tout après chaque nouvelle extraction.")
+    ws["B4"] = "Lundi de la semaine"; ws["B4"].font = f_bold
+    ws["C4"] = "=TODAY()-WEEKDAY(TODAY(),3)"; ws["C4"].number_format = "dd/mm/yyyy"; ws["C4"].font, ws["C4"].fill = f_input, fill_in
+    ws["C4"].comment = Comment("Par défaut : lundi de la semaine en cours. Tapez une date (un lundi) pour afficher une autre semaine.", "Flux Hebdo")
+    ws["D4"] = '="Semaine "&WEEKNUM(C4,21)'; ws["D4"].font = f_bold
+    ws["F4"] = "Livraisons sans heure LIKP :"; ws["F4"].font = f_b
+    ws["H4"] = f'=COUNTIFS(L_Date_chargement,">="&$C$4,L_Date_chargement,"<"&$C$4+7,L_Dans_les_totaux,"Oui",L_Source_creneau,"Sans créneau")+COUNTIFS(L_Date_chargement,">="&$C$4,L_Date_chargement,"<"&$C$4+7,L_Dans_les_totaux,"Oui",L_Source_creneau,"LIKP sans heure")'
+    ws["H4"].font = f_bold
+    ws["I4"] = "Postes sans fiche article :"; ws["I4"].font = f_b
+    ws["K4"] = "=SUM(L_Postes_sans_fiche_article)"; ws["K4"].font = f_bold
+    ws["I5"] = "(non comptés en SILO ni en picking)"; ws["I5"].font = f_sub
+
+    # tuiles
+    tiles = [("B", "Livraisons à charger"), ("D", "Prêtes"), ("F", "Hr SILO à faire"), ("H", "Hr picking à faire"), ("J", "Blocs prévus")]
+    for col, lab in tiles:
+        c = ws[f"{col}6"]; c.value = lab; c.font = Font(name=FONT, size=9, color=C_MUTED)
+    D0 = 12                     # ligne des dates
+    days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+    DC = [get_column_letter(3 + i) for i in range(7)]   # C..I
+    WK = "J"
+    ws.cell(row=D0 - 1, column=2, value="Semaine jour par jour").font = f_sec
+    header_row(ws, D0, 2, ["Indicateur"] + days + ["Semaine"], [38] + [12] * 7 + [13])
+    for i, col in enumerate(DC):
+        c = ws[f"{col}{D0 + 1}"]; c.value = f"=$C$4+{i}"; c.number_format = "dd/mm"; c.font = f_bold; c.alignment = Alignment(horizontal="center")
+    ws[f"B{D0 + 1}"] = "Date"; ws[f"B{D0 + 1}"].font = f_bold
+    ws[f"B{D0 + 2}"] = "Jour travaillé"; ws[f"B{D0 + 2}"].font = f_sub
+    for i, col in enumerate(DC):
+        c = ws[f"{col}{D0 + 2}"]; c.value = f"=INDEX(pJours,{i + 1})"; c.font = f_sub; c.alignment = Alignment(horizontal="center")
+    ws[f"{WK}{D0 + 2}"] = f"=SUM(C{D0 + 2}:I{D0 + 2})"; ws[f"{WK}{D0 + 2}"].font = f_sub
+
+    crit = lambda d: f'L_Date_chargement,{d}$%d,L_Dans_les_totaux,"Oui"' % (D0 + 1)
+    rows = []          # (label, formula(col) or None for section, fmt, week mode, key)
+    def S(lab): rows.append((lab, None, None, None, None))
+    def R(key, lab, f, fmt=FMT["int"], wk="sum"): rows.append((lab, f, fmt, wk, key))
+    cnt = lambda extra="": (lambda d: f"=COUNTIFS({crit(d)}{extra})")
+    sm = lambda col, extra="": (lambda d: f"=SUMIFS({N[col]},{crit(d)}{extra})")
+    S("Avancement de la préparation (VL06O)")
+    R("liv", "Livraisons à charger", cnt())
+    R("pretes", "dont prêtes (terminées ou expédiées)", lambda d: f'=COUNTIFS({crit(d)},L_Statut_prepa,"Terminée")+COUNTIFS({crit(d)},L_Statut_prepa,"Expédiée")')
+    R("encours", "dont en cours", cnt(',L_Statut_prepa,"En cours"'))
+    R("noncom", "dont non commencées", cnt(',L_Statut_prepa,"Non commencée"'))
+    R("postes", "Postes", sm("Nb postes"))
+    R("colis", "Colis", sm("Colis"))
+    S("SILO (palettes complètes)")
+    R("pal", "Pal SILO", sm("Pal SILO"))
+    R("palr", "Pal SILO à faire", sm("Pal SILO à faire"))
+    R("hs", "Hr SILO", sm("Hr SILO"), FMT["dec"])
+    R("hsr", "Hr SILO à faire", sm("Hr SILO à faire"), FMT["dec"])
+    R("hsf", "Hr SILO faites", lambda d: f"={d}{{hs}}-{d}{{hsr}}", FMT["dec"])
+    R("caps", "Capacité SILO (h)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaSilo,0)", FMT["dec"])
+    R("ts", "Taux de charge SILO", lambda d: f'=IF({d}{{caps}}>0,{d}{{hs}}/{d}{{caps}},"–")', FMT["pct"], "rate:hs:caps")
+    S("Picking (colis ÷ cadence du circuit, heures d'un préparateur)")
+    R("cp", "Colis picking", sm("Colis picking"))
+    R("cpr", "Colis picking à faire", sm("Colis picking à faire"))
+    R("hp", "Hr picking", sm("Hr picking"), FMT["dec"])
+    R("hpr", "Hr picking à faire", sm("Hr picking à faire"), FMT["dec"])
+    R("hpf", "Hr picking faites", lambda d: f"={d}{{hp}}-{d}{{hpr}}", FMT["dec"])
+    R("capp", "Capacité picking (h)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaPick,0)", FMT["dec"])
+    R("tp", "Taux de charge picking", lambda d: f'=IF({d}{{capp}}>0,{d}{{hp}}/{d}{{capp}},"–")', FMT["pct"], "rate:hp:capp")
+    R("need", "Préparateurs nécessaires", lambda d: f"=IF(pHPoste>0,{d}{{hp}}/pHPoste,0)", "0.0")
+    R("dur", "Durée avec l'équipe (h)", lambda d: f"=IF(pNbPrep>0,{d}{{hp}}/pNbPrep,0)", "0.0")
+    R("av", "Avancement (heures faites)", lambda d: f'=IF(({d}{{hs}}+{d}{{hp}})>0,1-({d}{{hsr}}+{d}{{hpr}})/({d}{{hs}}+{d}{{hp}}),"–")', FMT["pct"], "av")
+    S("Créneaux de chargement (LIKP)")
+    R("nbc", "Créneaux de chargement", lambda d: f"=COUNTIFS(PL_Date,{d}${D0 + 1})")
+    R("likp", "Livraisons avec heure LIKP", cnt(',L_Source_creneau,"LIKP"'))
+    R("fixe", "Livraisons à créneau fixe client", cnt(',L_Source_creneau,"Créneau fixe*"'))
+    R("sans", "Livraisons sans créneau (échéance estimée)", lambda d: f'=COUNTIFS({crit(d)},L_Source_creneau,"Sans créneau")+COUNTIFS({crit(d)},L_Source_creneau,"LIKP sans heure")')
+    S("Expéditions prévues (base affrètement)")
+    R("aff", "Livraisons affrétées", cnt(',L_Affretee,"Oui"'))
+    R("naff", "Livraisons non affrétées (VL06O seule)", cnt(',L_Affretee,"Non"'))
+    R("palp", "Palettes prévues", sm("Palettes prévues"))
+    R("blocs", "Blocs prévus", sm("Blocs prévus"))
+    R("capq", "Capacité quai expédition (blocs)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaQuai,0)")
+    R("tq", "Taux d'occupation du quai", lambda d: f'=IF({d}{{capq}}>0,{d}{{blocs}}/{d}{{capq}},"–")', FMT["pct"], "rate:blocs:capq")
+    R("poids", "Poids prévu (t)", lambda d: f"=SUMIFS({N['Poids brut (kg)']},{crit(d)})/1000", "#,##0.0")
+    R("interco", "Envois interco (livraisons)", cnt(',L_Interco,"Oui"'))
+    R("ext", "Départs directs (hors totaux)", lambda d: f'=COUNTIFS(L_Date_chargement,{d}${D0 + 1},L_Dans_les_totaux,"Non")')
+
+    rowof = {}
+    r = D0 + 3
+    for lab, f, fmt, wk, key in rows:
+        if key:
+            rowof[key] = r
+        r += 1
+    r = D0 + 3
+    rate_rows = []
+    for lab, f, fmt, wk, key in rows:
+        if f is None:
+            for cc in range(2, 11):
+                ws.cell(row=r, column=cc).fill = fill_sec
+            ws.cell(row=r, column=2, value=lab).font = f_sec
+            r += 1; continue
+        ws.cell(row=r, column=2, value=lab).font = f_b
+        ws.cell(row=r, column=2).border = box
+        for col in DC:
+            expr = f(col).replace("{{", "{").replace("}}", "}")
+            expr = re.sub(r"\{(\w+)\}", lambda m: str(rowof[m.group(1)]), expr)
+            c = ws[f"{col}{r}"]; c.value = expr; c.number_format = fmt; c.font = f_b; c.border = box
+        c = ws[f"{WK}{r}"]
+        if wk == "sum":
+            c.value = f"=SUM(C{r}:I{r})"
+        elif wk == "av":
+            c.value = f'=IF(({WK}{rowof["hs"]}+{WK}{rowof["hp"]})>0,1-({WK}{rowof["hsr"]}+{WK}{rowof["hpr"]})/({WK}{rowof["hs"]}+{WK}{rowof["hp"]}),"–")'
+        else:
+            _, a_, b_ = wk.split(":")
+            c.value = f'=IF({WK}{rowof[b_]}>0,{WK}{rowof[a_]}/{WK}{rowof[b_]},"–")'
+        c.number_format = fmt; c.font = f_bold; c.fill = fill_tot; c.border = box
+        if fmt == FMT["pct"] and key in ("ts", "tp", "tq"):
+            rate_rows.append(r)
+        r += 1
+    last_row = r - 1
+    for rr in rate_rows:
+        rng = f"C{rr}:{WK}{rr}"
+        ws.conditional_formatting.add(rng, CellIsRule(operator="greaterThan", formula=["1"], font=Font(name=FONT, bold=True, color="9C0006"), fill=PatternFill("solid", fgColor="FFC7CE")))
+        ws.conditional_formatting.add(rng, CellIsRule(operator="between", formula=["0.85", "1"], font=Font(name=FONT, color="9C5700"), fill=PatternFill("solid", fgColor="FFEB9C")))
+        ws.conditional_formatting.add(rng, CellIsRule(operator="lessThan", formula=["0.85"], font=Font(name=FONT, color="006100"), fill=PatternFill("solid", fgColor="C6EFCE")))
+    ws.conditional_formatting.add(f"C{rowof['av']}:{WK}{rowof['av']}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="63BE7B"))
+
+    # valeurs des tuiles
+    tv = {"B": f"={WK}{rowof['liv']}", "D": f'=IF({WK}{rowof["liv"]}>0,{WK}{rowof["pretes"]}/{WK}{rowof["liv"]},"–")',
+          "F": f"={WK}{rowof['hsr']}", "H": f"={WK}{rowof['hpr']}", "J": f"={WK}{rowof['blocs']}"}
+    tf = {"B": FMT["int"], "D": FMT["pct"], "F": "0.0", "H": "0.0", "J": FMT["int"]}
+    for col, v in tv.items():
+        c = ws[f"{col}7"]; c.value = v; c.number_format = tf[col]; c.font = Font(name=FONT, size=18, bold=True, color=C_TITLE)
+    ws.column_dimensions["A"].width = 2
+    ws.freeze_panes = f"C{D0 + 2}"
+
+    # graphiques
+    cats = Reference(ws, min_col=3, max_col=9, min_row=D0)
+    def combo(title_, stack_rows, line_row, ytitle, anchor):
+        bar = BarChart(); bar.type = "col"; bar.grouping = "stacked"; bar.overlap = 100
+        for rr in stack_rows:
+            bar.add_data(Reference(ws, min_col=2, max_col=9, min_row=rr), from_rows=True, titles_from_data=True)
+        bar.set_categories(cats)
+        ln = LineChart()
+        ln.add_data(Reference(ws, min_col=2, max_col=9, min_row=line_row), from_rows=True, titles_from_data=True)
+        ln.series[0].graphicalProperties.line.dashStyle = "dash"
+        ln.series[0].graphicalProperties.line.solidFill = "C00000"
+        ln.series[0].smooth = False
+        ln.series[0].marker.symbol = "none"
+        bar += ln
+        bar.title = title_; bar.y_axis.title = ytitle
+        bar.height, bar.width = 7.5, 16
+        bar.roundedCorners = False
+        bar.legend.position = "b"; bar.legend.overlay = False
+        bar.title.overlay = False
+        bar.y_axis.title.overlay = False
+        bar.x_axis.delete = False; bar.y_axis.delete = False
+        bar.y_axis.majorGridlines = None
+        ws.add_chart(bar, anchor)
+    combo("Picking : heures faites / à faire vs capacité", [rowof["hpf"], rowof["hpr"]], rowof["capp"], "heures", f"L{D0}")
+    combo("SILO : heures faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], rowof["caps"], "heures", f"L{D0 + 16}")
+    combo("Blocs prévus (affrètement) vs capacité du quai", [rowof["blocs"]], rowof["capq"], "blocs", f"L{D0 + 32}")
+
+    # ---------------- Planning du jour
+    ws = ws_day
+    title(ws, "Planning de chargement du jour", "Un créneau par ligne, dans l'ordre des chargements. Tapez une date en C4 (par défaut : aujourd'hui).")
+    ws["B4"] = "Jour de chargement"; ws["B4"].font = f_bold
+    ws["C4"] = "=TODAY()"; ws["C4"].number_format = "dddd dd/mm/yyyy"; ws["C4"].font, ws["C4"].fill = f_input, fill_in
+    ws.merge_cells("C4:D4")
+    pcols = [("Créneau", "Créneau", None, 14), ("Échéance prépa", "Échéance prépa", "hh:mm", 11), ("Livraisons", "Livraisons", FMT["int"], 10),
+             ("Prêtes", "Prêtes", FMT["int"], 8), ("Non commencées", "Non commencées", FMT["int"], 11),
+             ("Pal SILO à faire", "Pal SILO à faire", FMT["int"], 10), ("Colis picking à faire", "Colis picking à faire", FMT["int"], 11),
+             ("Hr SILO à faire", "Hr SILO à faire", FMT["dec"], 10), ("Hr picking à faire", "Hr picking à faire", FMT["dec"], 10),
+             ("Avancement", "Avancement", FMT["pct"], 12), ("Palettes prévues", "Palettes prévues", FMT["int"], 10),
+             ("Blocs prévus", "Blocs prévus", FMT["int"], 9), ("Non affrétées", "Non affrétées", FMT["int"], 10),
+             ("Statut", "Statut", None, 20), ("N° livraisons", "N° livraisons", None, 70)]
+    HR = 7
+    header_row(ws, HR, 2, ["N°"] + [p[0] for p in pcols], [5] + [p[3] for p in pcols])
+    NMAX = 24
+    for i in range(1, NMAX + 1):
+        rr = HR + i
+        ws.cell(row=rr, column=2, value=i).font = f_sub
+        for k, (lab, qc, fmt, _) in enumerate(pcols):
+            col = 3 + k
+            cl = PL[qc]
+            v = f'=IFERROR(INDEX({cl},MATCH(INT($C$4)&"|"&$B{rr},PL_Cle,0)),"")'
+            c = ws.cell(row=rr, column=col, value=v); c.font = f_b; c.border = box
+            if fmt:
+                c.number_format = fmt
+    tr_ = HR + NMAX + 1
+    ws.cell(row=tr_, column=2, value="Total").font = f_bold
+    for k, (lab, qc, fmt, _) in enumerate(pcols):
+        col = 3 + k; L_ = get_column_letter(col)
+        if fmt in (FMT["int"], FMT["dec"]):
+            c = ws.cell(row=tr_, column=col, value=f"=SUM({L_}{HR + 1}:{L_}{HR + NMAX})"); c.number_format = fmt; c.font = f_bold; c.fill = fill_tot
+    ws.cell(row=5, column=2, value="Créneaux du jour :").font = f_b
+    ws.cell(row=5, column=3, value=f"=COUNTIFS(PL_Date,INT($C$4))").font = f_bold
+    ws.cell(row=5, column=5, value=f'=IF(C5>{NMAX},"Plus de {NMAX} créneaux : voir la feuille Planning","")').font = Font(name=FONT, color="C00000", bold=True)
+    av = get_column_letter(3 + 9); st = get_column_letter(3 + 13)
+    ws.conditional_formatting.add(f"{av}{HR + 1}:{av}{HR + NMAX}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="63BE7B"))
+    ws.conditional_formatting.add(f"{st}{HR + 1}:{st}{HR + NMAX}", FormulaRule(formula=[f'LEFT({st}{HR + 1},4)="Tout"'], font=Font(name=FONT, color="006100", bold=True)))
+    ws.conditional_formatting.add(f"{st}{HR + 1}:{st}{HR + NMAX}", FormulaRule(formula=[f'{st}{HR + 1}="A préparer"'], font=Font(name=FONT, color="9C5700", bold=True)))
+    ws.freeze_panes = f"C{HR + 1}"
+    ws.column_dimensions["A"].width = 2
+
+    # ---------------- Mode d'emploi
+    ws = ws_help
+    title(ws, f"Flux Hebdo Dépôt · classeur Power Query · v{VERSION}", "Équivalent Excel de l'app Flux Hebdo (V1 : préparation VL06O, créneaux LIKP, base affrètement).")
+    lines = [
+        ("Première utilisation", None),
+        ("1.", "Ouvrez le classeur, puis cliquez sur « Activer le contenu » si Excel le demande (connexions de données)."),
+        ("2.", "Feuille Paramètres : renseignez le chemin complet de l'extraction VL06O (et, si vous les avez, LIKP, Fichier Article, MLGT, base Access)."),
+        ("3.", "Données > Obtenir des données > Options de requête > Classeur actif > Confidentialité : cochez « Ignorer les niveaux de confidentialité ». Sans ce réglage, Excel peut afficher « Formula.Firewall … reconstruisez cette combinaison de données »."),
+        ("4.", "Données > Actualiser tout. Les feuilles Livraisons, Planning et Préparation se remplissent, puis le Tableau de bord et le Planning du jour."),
+        ("Chaque jour", None),
+        ("•", "Nouvelle extraction VL06O : enregistrez-la au même emplacement (même nom), puis Données > Actualiser tout."),
+        ("•", "Base affrètement : collez les lignes de l'export Access dans la feuille Collage affrètement (cellule A5), ou renseignez la base Access dans Paramètres."),
+        ("•", "LIKP : fichier dans Paramètres, ou collage dans la feuille Collage LIKP (prioritaire). On y saisit aussi l'heure d'une livraison sans créneau."),
+        ("•", "Tableau de bord : changez la date en C4 pour une autre semaine. Planning du jour : changez la date en C4."),
+        ("Méthode de calcul (identique à l'app et au classeur Analyse_Activité_Préparation)", None),
+        ("•", "Postes VL06O à Number of Packages = 0 exclus. UQ/PAL vient du Fichier Article (UQA = PAL, hors ROH et ZNVM), codes comparés sans zéros de tête."),
+        ("•", "Pal SILO = arrondi inférieur (colis ÷ UQ/PAL) ; Colis SILO = Pal SILO × UQ/PAL ; Colis picking = colis − Colis SILO. Un poste sans fiche article n'est compté ni en SILO ni en picking."),
+        ("•", "Circuit selon la priorité : 1 Entrepot, 2 GMS, 3 Export, 4 Allotie, 6 MDD, 9 Interco. Hr SILO = Pal SILO ÷ 18 ; Hr picking = colis picking ÷ cadence (Export 750, MDD 1300, autres 400)."),
+        ("•", "Fait = statut global de prélèvement C ; à faire = A ou B. Statut d'une livraison : Terminée (tout en C), Non commencée (tout en A), sinon En cours."),
+        ("•", "Créneau : créneau fixe client (feuille Listes) prioritaire, sinon heure LIKP = début d'un créneau de 2 h. Échéance de préparation = début du créneau − 30 min ; sans créneau : le jour même à 12h00 (estimée)."),
+        ("•", "Jour de chargement d'une livraison : date LIKP, sinon date de chargement VL06O, sinon date d'enlèvement de l'affrètement."),
+        ("•", "Une livraison affrétée absente de la VL06O est « Expédiée ». Les codes dépôt et clients « départ direct » (540, COLRUYT → Compans) sont listés mais exclus des totaux."),
+        ("•", "Palettes et blocs prévus viennent de la base affrètement : une livraison non affrétée n'en a pas encore (ses Pal SILO restent visibles)."),
+        ("Feuilles", None),
+        ("Tableau de bord", "Semaine jour par jour : avancement, SILO, picking vs capacité des équipes, créneaux LIKP, palettes et blocs prévus vs capacité du quai."),
+        ("Planning du jour", "Les créneaux d'une journée : reste à faire, avancement, blocs prévus et n° des livraisons."),
+        ("Livraisons", "Détail par livraison (tableau Power Query) : filtrez par date, créneau, statut, transporteur…"),
+        ("Planning", "Tous les créneaux de chargement (tableau Power Query)."),
+        ("Préparation", "Tous les postes VL06O avec le calcul SILO / picking (tableau Power Query)."),
+        ("Paramètres, Listes", "Chemins des fichiers, cadences, équipes, jours travaillés, capacité du quai, mots-clés interco, départs directs, créneaux fixes, transporteurs."),
+        ("Réf Articles, Réf MLGT", f"Référentiels intégrés (Fichier Article du {ref['date']}), utilisés tant qu'aucun fichier n'est indiqué dans Paramètres."),
+        ("Si les requêtes n'apparaissent pas", None),
+        ("•", "Les requêtes sont intégrées au fichier (Données > Requêtes et connexions). Si Excel les a supprimées à l'ouverture, recréez-les : Données > Obtenir des données > Autres sources > Requête vide > Éditeur avancé, collez le code du fichier .pq du même nom (dossier excel/powerquery), puis nommez la requête comme le fichier."),
+        ("•", "Créez d'abord les fonctions fx…, puis Articles, MLGT, LIKP, Affretement (Fermer et charger dans > Connexion uniquement), puis Preparation, Livraisons et Planning (chargées dans un tableau, en A1 de la feuille du même nom, à la place du tableau vide existant)."),
+        ("Pas encore dans cette version", None),
+        ("•", "Rapatriements, réceptions SST et navettes ; verdict « réel » (la journée passe-t-elle ?) et fin estimée par créneau ; rendement réel entre deux extractions."),
+    ]
+    r = 4
+    ws.column_dimensions["A"].width = 22; ws.column_dimensions["B"].width = 140
+    for a_, b_ in lines:
+        if b_ is None:
+            r += 1
+            ws.cell(row=r, column=1, value=a_).font = f_sec
+        else:
+            ws.cell(row=r, column=1, value=a_).font = f_bold
+            c = ws.cell(row=r, column=2, value=b_); c.font = f_b; c.alignment = Alignment(wrap_text=True, vertical="top")
+        r += 1
+
+    wb.active = 1
+    tmp = OUT + ".tmp"
+    wb.save(tmp)
+    return tmp, qinfo
+
+
+# ---------------------------------------------------------------- Power Query : DataMashup + connexions
+def section_m():
+    parts = ["section Section1;", ""]
+    for q in FUNCTIONS + CONN_ONLY + LOADED:
+        parts.append(f"shared {q} = {read_pq(q)};")
+        parts.append("")
+    return "\r\n".join(parts)
+
+
+def zip_bytes(files):
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, data in files:
+            z.writestr(n, data)
+    return bio.getvalue()
+
+
+def xml_attr(s):
+    return s.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def mashup(qinfo, template_bindings):
+    bom = "\ufeff"
+    package = zip_bytes([
+        ("[Content_Types].xml", (bom + '<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="text/xml" /><Default Extension="m" ContentType="application/x-ms-m" /></Types>').encode("utf-8")),
+        ("Config/Package.xml", (bom + '<?xml version="1.0" encoding="utf-8"?><Package xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Version>2.99.202.0</Version><MinVersion>2.21.0.0</MinVersion><Culture>fr-FR</Culture></Package>').encode("utf-8")),
+        ("Formulas/Section1.m", section_m().encode("utf-8")),
+    ])
+    perms = (bom + '<?xml version="1.0" encoding="utf-8"?><PermissionList xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><CanEvaluateFuturePackages>false</CanEvaluateFuturePackages><FirewallEnabled>false</FirewallEnabled></PermissionList>').encode("utf-8")
+    items = ['<Item><ItemLocation><ItemType>AllFormulas</ItemType><ItemPath /></ItemLocation><StableEntries /></Item>']
+    for q in FUNCTIONS + CONN_ONLY + LOADED:
+        e = [("IsPrivate", "l0"), ("BufferNextRefresh", "l1"), ("NavigationStepName", "sNavigation"), ("FillErrorCode", "sUnknown"),
+             ("FillErrorCount", "l0"), ("FillLastUpdated", "d2026-12-15T08:00:00.0000000Z"), ("AddedToDataModel", "l0"),
+             ("FillToDataModelEnabled", "l0")]
+        if q in LOADED:
+            cols = qinfo[q]["cols"]
+            names = json.dumps(cols, ensure_ascii=False)
+            rel = json.dumps({"columnCount": len(cols), "keyColumnNames": [], "queryRelationships": [],
+                              "columnIdentities": [f"Section1/{q}/AutoRemovedColumns1.{{{c},{i}}}" for i, c in enumerate(cols)],
+                              "ColumnCount": len(cols), "KeyColumnNames": [],
+                              "ColumnIdentities": [f"Section1/{q}/AutoRemovedColumns1.{{{c},{i}}}" for i, c in enumerate(cols)],
+                              "RelationshipInfo": []}, ensure_ascii=False)
+            e += [("FillEnabled", "l1"), ("FillObjectType", "sTable"), ("ResultType", "sTable"), ("NameUpdatedAfterFill", "l0"),
+                  ("FillTarget", "s" + q), ("FilledCompleteResultToWorksheet", "l1"), ("FillCount", "l0"),
+                  ("FillColumnNames", "s" + names), ("FillStatus", "sComplete"), ("RelationshipInfoContainer", "s" + rel)]
+        else:
+            e += [("FillEnabled", "l0"), ("FillObjectType", "sConnectionOnly"),
+                  ("ResultType", "sFunction" if q in FUNCTIONS else "sTable"), ("FillStatus", "sComplete")]
+        entries = "".join(f'<Entry Type="{t}" Value="{xml_attr(v)}" />' for t, v in e)
+        items.append(f'<Item><ItemLocation><ItemType>Formula</ItemType><ItemPath>Section1/{q}</ItemPath></ItemLocation><StableEntries>{entries}</StableEntries></Item>')
+    meta_xml = (bom + '<?xml version="1.0" encoding="utf-8"?><LocalPackageMetadataFile xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Items>'
+                + "".join(items) + '</Items></LocalPackageMetadataFile>').encode("utf-8")
+    meta_content = zip_bytes([])
+    metadata = struct.pack("<i", 0) + struct.pack("<i", len(meta_xml)) + meta_xml + struct.pack("<i", len(meta_content)) + meta_content
+    blob = (struct.pack("<i", 0) + struct.pack("<i", len(package)) + package + struct.pack("<i", len(perms)) + perms
+            + struct.pack("<i", len(metadata)) + metadata + template_bindings)
+    b64 = base64.b64encode(blob).decode("ascii")
+    xml = '<?xml version="1.0" encoding="utf-16"?><DataMashup xmlns="http://schemas.microsoft.com/DataMashup">' + b64 + "</DataMashup>"
+    return b"\xff\xfe" + xml.encode("utf-16-le")
+
+
+def template_bindings():
+    """Liaisons d'autorisations reprises du modèle Microsoft (connected-workbooks) ; Excel les régénère."""
+    p = os.path.join(HERE, "powerquery", "_permission_bindings.bin")
+    return open(p, "rb").read()
+
+
+def inject(tmp, qinfo):
+    zin = zipfile.ZipFile(tmp)
+    files = {n: zin.read(n) for n in zin.namelist()}
+    zin.close()
+    wbxml = files["xl/workbook.xml"].decode("utf-8")
+    rels = files["xl/_rels/workbook.xml.rels"].decode("utf-8")
+    ct = files["[Content_Types].xml"].decode("utf-8")
+
+    # feuille -> fichier
+    sheet_ids = re.findall(r'<sheet [^>]*name="([^"]+)"[^>]*r:id="(rId\d+)"', wbxml)
+    rid_target = dict(re.findall(r'Id="(rId\d+)"[^>]*Target="([^"]+)"', rels)) | {b: a for a, b in re.findall(r'Target="([^"]+)"[^>]*Id="(rId\d+)"', rels)}
+    sheet_index = {name: i for i, (name, _) in enumerate(sheet_ids)}
+
+    # tables : nom -> fichier
+    tables = {}
+    for n, data in files.items():
+        if n.startswith("xl/tables/table") and n.endswith(".xml"):
+            m = re.search(r'displayName="([^"]+)"', data.decode("utf-8"))
+            tables[m.group(1)] = n
+
+    conns, defnames = [], []
+    for k, q in enumerate(LOADED, start=1):
+        tpath = tables[q]
+        tx = files[tpath].decode("utf-8")
+        cols = qinfo[q]["cols"]
+        tx = tx.replace("<table ", '<table tableType="queryTable" ', 1)
+        def repl_col(m):
+            i = int(m.group(1))
+            return f'<tableColumn id="{i}" uniqueName="{i}" name="{m.group(2)}" queryTableFieldId="{i}"'
+        tx = re.sub(r'<tableColumn id="(\d+)" name="([^"]*)"', repl_col, tx)
+        files[tpath] = tx.encode("utf-8")
+        qt_name = f"xl/queryTables/queryTable{k}.xml"
+        fields = "".join(f'<queryTableField id="{i}" name="{xml_attr(c)}" tableColumnId="{i}"/>' for i, c in enumerate(cols, start=1))
+        files[qt_name] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                          f'<queryTable xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="ExternalData_{k}" connectionId="{k}" autoFormatId="16" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="0">'
+                          f'<queryTableRefresh nextId="{len(cols) + 1}"><queryTableFields count="{len(cols)}">{fields}</queryTableFields></queryTableRefresh></queryTable>').encode("utf-8")
+        trels = tpath.replace("xl/tables/", "xl/tables/_rels/") + ".rels"
+        files[trels] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/queryTable" Target="../queryTables/queryTable{k}.xml"/></Relationships>').encode("utf-8")
+        ct = ct.replace("</Types>", f'<Override PartName="/{qt_name}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.queryTable+xml"/></Types>')
+        conns.append(f'<connection id="{k}" keepAlive="1" name="Requête - {q}" description="Connexion à la requête « {q} » dans le classeur." type="5" refreshedVersion="8" background="1" saveData="1">'
+                     f'<dbPr connection="Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location={q};Extended Properties=&quot;&quot;" command="SELECT * FROM [{q}]"/></connection>')
+        sh = qinfo[q]["sheet"]
+        a, b = qinfo[q]["ref"].split(":")
+        absref = f"'{sh}'!${re.match(r'[A-Z]+', a).group()}$1:${re.match(r'[A-Z]+', b).group()}$2"
+        defnames.append(f'<definedName name="ExternalData_{k}" localSheetId="{sheet_index[sh]}" hidden="1">{absref}</definedName>')
+
+    files["xl/connections.xml"] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<connections xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                                   + "".join(conns) + "</connections>").encode("utf-8")
+    ct = ct.replace("</Types>", '<Override PartName="/xl/connections.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml"/>'
+                    '<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/></Types>')
+    files["customXml/item1.xml"] = mashup(qinfo, template_bindings())
+    files["customXml/itemProps1.xml"] = ('<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+                                         f'<ds:datastoreItem ds:itemID="{{{str(uuid.uuid4()).upper()}}}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs><ds:schemaRef ds:uri="http://schemas.microsoft.com/DataMashup"/></ds:schemaRefs></ds:datastoreItem>').encode("utf-8")
+    files["customXml/_rels/item1.xml.rels"] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                                               '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>').encode("utf-8")
+    rels = rels.replace("</Relationships>", '<Relationship Id="rIdConn1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/connections" Target="connections.xml"/>'
+                        '<Relationship Id="rIdMashup1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/></Relationships>')
+    if "<definedNames>" in wbxml:
+        wbxml = wbxml.replace("<definedNames>", "<definedNames>" + "".join(defnames), 1)
+    else:
+        wbxml = wbxml.replace("</sheets>", "</sheets><definedNames>" + "".join(defnames) + "</definedNames>", 1)
+    files["xl/workbook.xml"] = wbxml.encode("utf-8")
+    files["xl/_rels/workbook.xml.rels"] = rels.encode("utf-8")
+    files["[Content_Types].xml"] = ct.encode("utf-8")
+
+    order = ["[Content_Types].xml"] + [n for n in files if n != "[Content_Types].xml"]
+    with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in order:
+            z.writestr(n, files[n])
+    os.remove(tmp)
+
+
+if __name__ == "__main__":
+    tmp, qinfo = build()
+    inject(tmp, qinfo)
+    print("OK", OUT)

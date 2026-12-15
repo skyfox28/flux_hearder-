@@ -1,0 +1,56 @@
+// LIKP : date et heure de chargement par livraison.
+// Sources cumulées : le tableau « tLIKP » (feuille Collage LIKP, prioritaire) puis le fichier du paramètre « Fichier LIKP ».
+// Colonnes reconnues : VBELN / Livraison, LDDAT / Date de chargement, LDUHR / Heure de chargement (à défaut KODAT / KOUHR).
+let
+    Spec = [
+        liv = {"VBELN", "Livraison", "Delivery"},
+        ld = {"LDDAT", "Date de chargement", "Date chargement", "Loading date"},
+        lt = {"LDUHR", "Heure de chargement", "Heure chargement", "Loading time"},
+        kd = {"KODAT", "Date de prélèvement", "Date prélèvement"},
+        kt = {"KOUHR", "Heure de prélèvement", "Heure prélèvement"},
+        route = {"ROUTE", "Itinéraire"}
+    ],
+    Chiffres = (x as text) as logical => x <> "" and Text.Select(x, {"0".."9"}) = x,
+    DateLikp = (v as any) as nullable date =>
+        let x = fxText(v)
+        in if Text.Length(x) = 8 and Chiffres(x) then
+                try #date(Number.From(Text.Start(x, 4)), Number.From(Text.Middle(x, 4, 2)), Number.From(Text.End(x, 2))) otherwise null
+           else fxDate(v),
+    HeureLikp = (v as any) as text =>
+        let x = fxText(v)
+        in if Value.Is(v, type number) and v >= 1 and v < 240000 and Number.RoundDown(v) = v then
+                (let p = Text.PadStart(Text.From(v), 6, "0") in Text.Start(p, 2) & ":" & Text.Middle(p, 2, 2))
+           else if Text.Length(x) = 6 and Chiffres(x) then Text.Start(x, 2) & ":" & Text.Middle(x, 2, 2)
+           else fxTime(v),
+    Tableau =
+        let
+            TL = Excel.CurrentWorkbook(){[Name = "tLIKP"]}[Content]
+        in
+            fxPick({Table.ColumnNames(TL)} & List.Buffer(Table.ToRows(TL)), 0, Spec),
+    Chemin = fxText(fxParam("Fichier LIKP (optionnel)")),
+    Fichier =
+        if Chemin = "" then #table(Record.FieldNames(Spec), {})
+        else
+            let
+                Classeur = Excel.Workbook(File.Contents(Chemin), null, true),
+                Feuille = Table.SelectRows(Classeur, each [Kind] = "Sheet"){0}[Data],
+                LignesF = List.Buffer(Table.ToRows(Feuille)),
+                H = List.First(List.Select(List.Positions(List.FirstN(LignesF, 10)), (i) =>
+                    List.ContainsAny(List.Transform(LignesF{i}, fxNorm), {"vbeln", "livraison", "delivery"})), null)
+            in
+                if H = null then error "LIKP : en-tête « VBELN » ou « Livraison » introuvable dans les 10 premières lignes." else fxPick(LignesF, H, Spec),
+    Tout = Table.Combine({Tableau, Fichier}),
+    Lignes = List.Transform(Table.ToRecords(Tout), (r) =>
+        let
+            n = Text.TrimStart(Text.Select(fxText(r[liv]), {"0".."9"}), "0"),
+            d1 = DateLikp(r[ld]),
+            d = if d1 <> null then d1 else DateLikp(r[kd]),
+            t0 = if d1 <> null then HeureLikp(r[lt]) else HeureLikp(r[kt]),
+            t = if t0 = "00:00" then "" else t0
+        in
+            [LivNorm = n, #"Date LIKP" = d, #"Heure LIKP" = t, Route = fxText(r[route])]),
+    T = Table.FromRecords(Lignes, type table [LivNorm = text, #"Date LIKP" = nullable date, #"Heure LIKP" = text, Route = text]),
+    Valides = Table.SelectRows(T, each Text.Length([LivNorm]) >= 6 and [#"Date LIKP"] <> null),
+    Uniques = Table.Distinct(Valides, {"LivNorm"})
+in
+    Uniques

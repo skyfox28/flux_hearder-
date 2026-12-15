@@ -314,3 +314,7 @@ Le quai se compte en **blocs** : 1 bloc = 1 place au sol. Les livraisons prépar
 - **Planning :** chaque jour a un verdict « Quai exp. », fluide ou saturé avec les plages horaires. La frise montre la courbe d'occupation, la ligne de capacité et les plages saturées en rouge.
 - **Tableau de bord :** une tuile « Quai expédition (blocs) » donne l'occupation actuelle et la prochaine saturation ; un clic ouvre l'overlay du quai.
 - **Calcul livraison par livraison** (dans l'overlay du quai) : blocs, origine du nombre, déjà au quai, à poser, heure de pose, heure de départ. Le grand détail Charge SILO / picking n'affiche plus qu'un encart résumé qui renvoie vers cet overlay.
+
+## Version Excel (Power Query)
+
+Le dossier `excel/` contient un classeur Excel alimenté par Power Query, qui reprend la préparation (VL06O), les créneaux (LIKP) et la base affrètement. Voir `excel/README.md`.

@@ -1,0 +1,40 @@
+// Planning de chargement : un créneau par ligne, jour par jour (livraisons comptées dans les totaux du dépôt).
+// « Clé » = n° de série de la date | rang du créneau dans la journée : elle alimente le planning du jour du tableau de bord.
+let
+    L = Table.SelectRows(Livraisons, each [#"Dans les totaux"] = "Oui" and [#"Date chargement"] <> null),
+    G = Table.Group(L, {"Date chargement", "Début créneau", "Créneau"}, {{"T", each _, type table}}),
+    Somme = (t as table, c as text) as number => List.Sum({0} & List.RemoveNulls(Table.Column(t, c))),
+    Lignes = List.Transform(Table.ToRecords(G), (g) =>
+        let
+            T = g[T],
+            Pretes = Table.RowCount(Table.SelectRows(T, each List.Contains({"Terminée", "Expédiée"}, [#"Statut prépa"]))),
+            Nb = Table.RowCount(T),
+            hTot = Somme(T, "Hr SILO") + Somme(T, "Hr picking"),
+            hReste = Somme(T, "Hr SILO à faire") + Somme(T, "Hr picking à faire")
+        in
+        [
+            #"Date chargement" = g[#"Date chargement"], #"Début créneau" = g[#"Début créneau"], #"Créneau" = g[#"Créneau"],
+            #"Échéance prépa" = List.Min(T[#"Échéance prépa"]),
+            Livraisons = Nb, #"Prêtes" = Pretes, #"Non commencées" = Table.RowCount(Table.SelectRows(T, each [#"Statut prépa"] = "Non commencée")),
+            #"Pal SILO" = Somme(T, "Pal SILO"), #"Pal SILO à faire" = Somme(T, "Pal SILO à faire"),
+            #"Colis picking" = Somme(T, "Colis picking"), #"Colis picking à faire" = Somme(T, "Colis picking à faire"),
+            #"Hr SILO à faire" = Somme(T, "Hr SILO à faire"), #"Hr picking à faire" = Somme(T, "Hr picking à faire"),
+            Avancement = if hTot > 0 then 1 - hReste / hTot else (if Pretes = Nb then 1 else 0),
+            #"Palettes prévues" = Somme(T, "Palettes prévues"), #"Blocs prévus" = Somme(T, "Blocs prévus"),
+            #"Non affrétées" = Table.RowCount(Table.SelectRows(T, each [#"Affrétée"] = "Non")),
+            Statut = if Pretes = Nb then "Tout est prêt" else if hReste = 0 then "Prêt (statuts à jour)" else "A préparer",
+            #"N° livraisons" = Text.Combine(T[Livraison], ", ")
+        ]),
+    T0 = Table.FromRecords(Lignes, type table [
+        #"Date chargement" = date, #"Début créneau" = text, #"Créneau" = text, #"Échéance prépa" = nullable datetime,
+        Livraisons = number, #"Prêtes" = number, #"Non commencées" = number, #"Pal SILO" = number, #"Pal SILO à faire" = number,
+        #"Colis picking" = number, #"Colis picking à faire" = number, #"Hr SILO à faire" = number, #"Hr picking à faire" = number,
+        Avancement = number, #"Palettes prévues" = number, #"Blocs prévus" = number, #"Non affrétées" = number, Statut = text,
+        #"N° livraisons" = text]),
+    Tri = Table.Sort(T0, {{"Date chargement", Order.Ascending}, {each if [#"Début créneau"] = "" then "99" else [#"Début créneau"], Order.Ascending}}),
+    ParJour = Table.Group(Tri, {"Date chargement"}, {{"T", each Table.AddIndexColumn(_, "Rang", 1, 1, Int64.Type), type table}}),
+    Rangs = if Table.IsEmpty(Tri) then Table.AddColumn(Tri, "Rang", each 0, Int64.Type) else Table.Combine(ParJour[T]),
+    AvecCle = Table.AddColumn(Rangs, "Clé", each Text.From(Number.From([#"Date chargement"])) & "|" & Text.From([Rang]), type text),
+    Ordre = Table.ReorderColumns(AvecCle, {"Clé", "Rang"} & List.RemoveItems(Table.ColumnNames(AvecCle), {"Clé", "Rang"}))
+in
+    Ordre
