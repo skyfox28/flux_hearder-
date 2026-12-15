@@ -3,7 +3,7 @@
 let
     // Lecture du tableau « Livraisons » déjà chargé (la macro Tout actualiser l'actualise juste avant) : rien n'est recalculé.
     Feuille = Excel.CurrentWorkbook(){[Name = "Livraisons"]}[Content],
-    Textes = {"Livraison", "Créneau", "Statut prépa", "Dans les totaux", "Affrétée"},
+    Textes = {"Livraison", "Client", "Créneau", "Statut prépa", "Dans les totaux", "Affrétée"},
     Nombres = {"Pal SILO", "Pal SILO à faire", "Colis picking", "Colis picking à faire", "Hr SILO", "Hr SILO à faire",
                "Hr picking", "Hr picking à faire", "Palettes prévues", "Blocs prévus"},
     L0 = Table.TransformColumns(Table.SelectColumns(Feuille, Textes & Nombres & {"Date chargement", "Début créneau", "Échéance prépa"}),
@@ -32,6 +32,7 @@ let
             #"Palettes prévues" = Somme(T, "Palettes prévues"), #"Blocs prévus" = Somme(T, "Blocs prévus"),
             #"Non affrétées" = Table.RowCount(Table.SelectRows(T, each [#"Affrétée"] = "Non")),
             Statut = if Pretes = Nb then "Tout est prêt" else if hReste = 0 then "Prêt (statuts à jour)" else "A préparer",
+            Clients = Text.Combine(List.Distinct(List.Select(T[Client], each _ <> "")), " · "),
             #"N° livraisons" = Text.Combine(T[Livraison], ", ")
         ]),
     T0 = Table.FromRecords(Lignes, type table [
@@ -39,7 +40,7 @@ let
         Livraisons = number, #"Prêtes" = number, #"Non commencées" = number, #"Pal SILO" = number, #"Pal SILO à faire" = number,
         #"Colis picking" = number, #"Colis picking à faire" = number, #"Hr SILO à faire" = number, #"Hr picking à faire" = number,
         Avancement = number, #"Palettes prévues" = number, #"Blocs prévus" = number, #"Non affrétées" = number, Statut = text,
-        #"N° livraisons" = text]),
+        Clients = text, #"N° livraisons" = text]),
     Tri = Table.Sort(T0, {{"Date chargement", Order.Ascending}, {each if [#"Début créneau"] = "" then "99" else [#"Début créneau"], Order.Ascending}}),
     ParJour = Table.Group(Tri, {"Date chargement"}, {{"T", each Table.AddIndexColumn(_, "Rang", 1, 1, Int64.Type), type table}}),
     Rangs = if Table.IsEmpty(Tri) then Table.AddColumn(Tri, "Rang", each 0, Int64.Type) else Table.Combine(ParJour[T]),

@@ -33,7 +33,7 @@ Rapatriements, réceptions SST, navettes et verdict « réel » ne sont pas dans
 | Préparation | Tous les postes VL06O calculés (requête Power Query) |
 | Paramètres | Dossiers des extractions, état des sources, cadences, créneaux, quai |
 | Équipes | Équipes picking et SILO, jours travaillés |
-| Collage affrètement, Collage LIKP | Copier-coller de la base affrètement ; heures de chargement saisies à la main |
+| Collage affrètement | Copier-coller de la base affrètement (le LIKP est lu dans le dossier SharePoint) |
 | Listes | Mots-clés interco, départs directs, créneaux fixes, transporteurs, magasins |
 | Réf Articles, Réf MLGT | Référentiels intégrés (ceux de l'app) |
 
@@ -56,10 +56,16 @@ python3 excel/build_excel.py
 
 | Bouton | Macro | Action |
 |---|---|---|
-| Tout actualiser (Tableau de bord, Planning du jour, Mode d'emploi) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source et la durée de chaque requête |
+| Tout actualiser (Tableau de bord, Planning du jour) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source et la durée de chaque requête |
 | Coller depuis Access et actualiser (Collage affrètement) | `CollerAffretement` | Efface l'ancien collage, colle le presse-papiers en haut de la zone, puis lance `ToutActualiser` |
 | Effacer le collage (Collage affrètement) | `EffacerCollageAffretement` | Vide la zone de collage et remet les en-têtes de l'export complet |
 
 Le code est dans `vba/FluxHebdo.bas`. Pour l'importer à la main dans un autre classeur : Alt+F11, Fichier > Importer un fichier.
 
 Le projet `vba/vbaProject.bin` est régénéré par `vba/build_vba.sh` (SDK .NET 8, EPPlus 4.5.3.3 sous licence LGPL) après une modification du `.bas`.
+
+## Tableau de bord et planning du jour
+
+- **Semaine** (liste des lundis en C4) et **circuit** (liste en G4 : Tous, Entrepot, GMS, Export, Allotie, MDD, Interco). Le filtre circuit s'applique à tout le tableau de bord ; les capacités restent celles de toute l'équipe.
+- **Prévision de fin picking / SILO** (feuille Équipes, en bas) : départ à l'heure de l'extraction VL06O du jour (sinon maintenant), heures restantes d'aujourd'hui et des retards (tous circuits) enchaînées sur les postes des équipes, dans l'ordre des horaires.
+- **Planning du jour** : jour au choix (liste en C4), tuiles du jour, clients et n° de livraison par créneau, créneaux en retard en rouge.

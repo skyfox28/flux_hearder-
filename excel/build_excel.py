@@ -239,7 +239,7 @@ def build():
     params = [
         ("Racine des dossiers synchronisés", ROOT_FORMULA, "Dossier de votre profil Windows (C:\\Users\\votre_nom\\), calculé automatiquement. Remplacez-le si les chemins ci-dessous sont introuvables."),
         ("Dossier ou fichier VL06O", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\VL06O", "Dossier SharePoint synchronisé : la dernière extraction (date de modification) est lue. Chemin relatif à la racine ci-dessus, ou chemin complet (C:\\…), ou un fichier précis."),
-        ("Dossier ou fichier LIKP", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\LIKP", "Toutes les extractions du dossier sont lues et se complètent ; la plus récente l'emporte. Vide = seulement la feuille Collage LIKP."),
+        ("Dossier ou fichier LIKP", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\LIKP", "Les extractions récentes du dossier sont lues et se complètent ; la plus récente l'emporte."),
         ("LIKP : extractions lues (jours)", 30, "Seules les extractions LIKP modifiées ces N derniers jours sont lues (au moins la plus récente). 0 = toutes. Moins de fichiers = actualisation plus rapide."),
         ("Fichier Article (optionnel)", "", "FichierArticle.XLSX. Vide = référentiel intégré (feuille Réf Articles)."),
         ("Fichier MLGT (optionnel)", "", "MLGT.XLSX (MATNR, LGPLA). Vide = référentiel intégré (feuille Réf MLGT)."),
@@ -507,7 +507,8 @@ def build():
     dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("G4")
     ws["G4"].comment = Comment("Filtre tout le tableau de bord (tuiles, Aujourd'hui, semaine, graphiques) sur un circuit. "
                                "Les capacités restent celles de toute l'équipe : le taux devient la part de la capacité prise par ce circuit.", "Flux Hebdo")
-    dname(wb, "fCircuit", "IF('Tableau de bord'!$G$4=\"Tous\",\"<>§\",'Tableau de bord'!$G$4)")
+    ws["AZ12"] = '=IF(G4="Tous","<>(tous)",G4)'      # critère COUNTIFS/SUMIFS du circuit
+    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$12")
 
     D0 = 22                     # ligne des en-têtes de jours
     days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
@@ -805,7 +806,7 @@ def build():
              ("Hr SILO à faire", "Hr SILO à faire", FMT["dec"], 10), ("Hr picking à faire", "Hr picking à faire", FMT["dec"], 10),
              ("Avancement", "Avancement", FMT["pct"], 12), ("Palettes prévues", "Palettes prévues", FMT["int"], 10),
              ("Blocs prévus", "Blocs prévus", FMT["int"], 9), ("Non affrétées", "Non affrétées", FMT["int"], 10),
-             ("Statut", "Statut", None, 20), ("N° livraisons", "N° livraisons", None, 70)]
+             ("Statut", "Statut", None, 16), ("Clients", "Clients", None, 55), ("N° livraisons", "N° livraisons", None, 60)]
     HR = 11
     header_row(ws, HR, 2, ["N°"] + [p[0] for p in pcols], [5] + [p[3] for p in pcols])
     NMAX = 24
@@ -852,7 +853,7 @@ def build():
                      (ws_likp, "FFC000"), (ws_lst, "BFBFBF"), (ws_art, "BFBFBF"), (ws_mlgt, "BFBFBF"), (ws_help, "70AD47")):
         w_.sheet_properties.tabColor = colr
     for w_ in ws_q.values():
-        w_.sheet_properties.tabColor = "8A8F98"; w_.freeze_panes = "A2"; w_.sheet_view.zoomScale = 90
+        w_.sheet_properties.tabColor = "8A8F98"; w_.sheet_view.zoomScale = 90
 
     # ---------------- Mode d'emploi
     ws = ws_help
@@ -921,12 +922,15 @@ def build():
     ws["F1"] = "Ne pas modifier : la macro « Tout actualiser » crée ou met à jour les requêtes Power Query à partir de ce code (régénéré par build_excel.py)."
     ws["F1"].font = f_sub
 
+    # feuilles retirées : le mode d'emploi (voir excel/README.md) et le collage LIKP (lecture du dossier SharePoint)
+    wb.remove(ws_help); wb.remove(ws_likp)
+
     wb.code_name = "ThisWorkbook"
     nvba = int(open(os.path.join(HERE, "vba", "vbaProject.sheets")).read())
     assert nvba == len(wb.worksheets), f"vbaProject.bin prévu pour {nvba} feuilles : lancez excel/vba/build_vba.sh {len(wb.worksheets)}"
     for i, w in enumerate(wb.worksheets, start=1):
         w.sheet_properties.codeName = f"Feuil{i}"
-    wb.active = 1
+    wb.active = 0; ws_dash.sheet_view.tabSelected = True
     tmp = OUT + ".tmp"
     wb.save(tmp)
     return tmp, qinfo
@@ -1085,7 +1089,6 @@ BUTTONS = {
     "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (6, 2, 9, 5), "2F5D8A")],
     "Collage affrètement": [("CollerAffretement", "▶  Coller depuis Access et actualiser", (0, 1, 5, 4), "2F5D8A"),
                             ("EffacerCollageAffretement", "Effacer le collage", (5, 1, 7, 4), "8A8F98")],
-    "Mode d'emploi": [("ToutActualiser", "▶  Tout actualiser", (2, 0, 4, 2), "2F5D8A")],
 }
 
 

@@ -1,6 +1,6 @@
 // LIKP : date et heure de chargement par livraison.
-// Sources cumulées : le tableau « tLIKP » (feuille Collage LIKP, prioritaire), puis toutes les extractions
-// du dossier « Dossier ou fichier LIKP », de la plus récente à la plus ancienne.
+// Source : les extractions récentes du dossier « Dossier ou fichier LIKP » (SharePoint synchronisé),
+// de la plus récente à la plus ancienne (la plus récente l'emporte).
 // Colonnes reconnues : VBELN / Livraison, LDDAT / Date de chargement, LDUHR / Heure de chargement (à défaut KODAT / KOUHR).
 let
     Spec = [
@@ -23,11 +23,6 @@ let
                 (let p = Text.PadStart(Text.From(v), 6, "0") in Text.Start(p, 2) & ":" & Text.Middle(p, 2, 2))
            else if Text.Length(x) = 6 and Chiffres(x) then Text.Start(x, 2) & ":" & Text.Middle(x, 2, 2)
            else fxTime(v),
-    Tableau =
-        let
-            TL = Excel.CurrentWorkbook(){[Name = "tLIKP"]}[Content]
-        in
-            fxPick({Table.ColumnNames(TL)} & List.Buffer(Table.ToRows(TL)), 0, Spec),
     Chemin = fxChemin(fxParam("Dossier ou fichier LIKP")),
     LireFichier = (contenu as binary) as table =>
         let
@@ -50,7 +45,7 @@ let
         if Chemin = "" then #table(Record.FieldNames(Spec), {})
         else Table.Combine({#table(Record.FieldNames(Spec), {})} & List.Transform(Recents[Content], (c) =>
             try LireFichier(c) otherwise #table(Record.FieldNames(Spec), {}))),
-    Tout = Table.Combine({Tableau, Fichier}),
+    Tout = Fichier,
     Lignes = List.Transform(Table.ToRecords(Tout), (r) =>
         let
             n = Text.TrimStart(Text.Select(fxText(r[liv]), {"0".."9"}), "0"),
