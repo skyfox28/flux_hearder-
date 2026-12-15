@@ -1,44 +1,133 @@
 Attribute VB_Name = "FluxHebdo"
 ' Flux Hebdo : macros du classeur Power Query
-'  - ToutActualiser : relit les extractions VL06O et LIKP (dossiers SharePoint synchronisés) et le collage affrètement,
-'                     attend la fin de toutes les requêtes puis affiche l'état des sources
-'  - CollerAffretement : efface l'ancien collage, colle le presse-papiers (lignes copiées dans Access) en haut de la zone, puis actualise
+'  - ToutActualiser : installe (ou met à jour) les requêtes Power Query à partir de la feuille cachée « _M »,
+'                     crée leurs tableaux si besoin, ignore les niveaux de confidentialité, puis relit les extractions
+'                     VL06O et LIKP (dossiers SharePoint synchronisés) et le collage affrètement.
+'                     Affiche le résultat de chaque requête et le fichier lu pour chaque source.
+'  - CollerAffretement : efface l'ancien collage, colle le presse-papiers (lignes copiées dans Access), puis actualise
 '  - EffacerCollageAffretement : vide la zone de collage et remet les en-têtes de l'export complet
 Option Explicit
 
 Private Const FEUILLE_COLLAGE As String = "Collage affrètement"
-Private Const PLAGE_COLLAGE As String = "rAffretement"   ' nom défini : en-têtes + lignes collées
-
-Private Function ZoneCollage() As Range
-    Set ZoneCollage = ThisWorkbook.Names(PLAGE_COLLAGE).RefersToRange
-End Function
+Private Const FEUILLE_M As String = "_M"              ' A : nom, B : code M, C : feuille de chargement, D : cellule
+Private Const PLAGE_COLLAGE As String = "rAffretement" ' nom défini : en-têtes + lignes collées
 
 Public Sub ToutActualiser()
-    Dim cn As WorkbookConnection, t As Double
+    Dim t As Double, rapport As String
     On Error GoTo Erreur
     t = Timer
-    Application.StatusBar = "Flux Hebdo : lecture des extractions VL06O, LIKP et de l'affrètement..."
     Application.Cursor = xlWait
-    ' Actualisation au premier plan : la macro attend la fin de chaque requête
-    For Each cn In ThisWorkbook.Connections
-        If cn.Type = xlConnectionTypeOLEDB Then cn.OLEDBConnection.BackgroundQuery = False
-    Next cn
-    ThisWorkbook.RefreshAll
-    Application.CalculateUntilAsyncQueriesDone
+    Application.StatusBar = "Flux Hebdo : installation des requêtes..."
+    ' équivalent de « Ignorer les niveaux de confidentialité » pour ce classeur
+    On Error Resume Next
+    ThisWorkbook.Queries.FastCombine = True
+    On Error GoTo Erreur
+    InstallerRequetes
+    Application.StatusBar = "Flux Hebdo : lecture des extractions VL06O, LIKP et de l'affrètement..."
+    rapport = ActualiserTableaux()
     Application.Calculate
     Application.Cursor = xlDefault
     Application.StatusBar = False
     ThisWorkbook.Worksheets("Tableau de bord").Activate
-    MsgBox EtatSources() & vbLf & "Durée : " & Format(Timer - t, "0") & " s", vbInformation, "Flux Hebdo : actualisation terminée"
+    MsgBox rapport & vbLf & EtatSources() & vbLf & "Durée : " & Format(Timer - t, "0") & " s", _
+        IIf(InStr(rapport, "ERREUR") > 0, vbExclamation, vbInformation), "Flux Hebdo : actualisation"
     Exit Sub
 Erreur:
     Application.Cursor = xlDefault
     Application.StatusBar = False
-    MsgBox "L'actualisation s'est arrêtée :" & vbLf & Err.Description & vbLf & vbLf & _
-        "Vérifiez les dossiers VL06O et LIKP dans la feuille Paramètres (bloc État des sources)," & vbLf & _
-        "et l'option « Ignorer les niveaux de confidentialité » (onglet Mode d'emploi, étape 3).", _
-        vbExclamation, "Flux Hebdo"
+    MsgBox "L'actualisation s'est arrêtée :" & vbLf & Err.Description, vbExclamation, "Flux Hebdo"
 End Sub
+
+' Crée les requêtes absentes et met à jour celles dont le code a changé
+Private Sub InstallerRequetes()
+    Dim ws As Worksheet, r As Long, nom As String, code As String, q As WorkbookQuery
+    Set ws = ThisWorkbook.Worksheets(FEUILLE_M)
+    r = 2
+    Do While Trim(CStr(ws.Cells(r, 1).Value)) <> ""
+        nom = Trim(CStr(ws.Cells(r, 1).Value))
+        code = CStr(ws.Cells(r, 2).Value)
+        Set q = Nothing
+        On Error Resume Next
+        Set q = ThisWorkbook.Queries(nom)
+        On Error GoTo 0
+        If q Is Nothing Then
+            ThisWorkbook.Queries.Add Name:=nom, Formula:=code
+        ElseIf q.Formula <> code Then
+            q.Formula = code
+        End If
+        r = r + 1
+    Loop
+End Sub
+
+' Actualise, dans l'ordre de la feuille _M, chaque requête chargée dans un tableau
+Private Function ActualiserTableaux() As String
+    Dim ws As Worksheet, r As Long, nom As String, lo As ListObject, s As String
+    Set ws = ThisWorkbook.Worksheets(FEUILLE_M)
+    r = 2
+    Do While Trim(CStr(ws.Cells(r, 1).Value)) <> ""
+        If Trim(CStr(ws.Cells(r, 3).Value)) <> "" Then
+            nom = Trim(CStr(ws.Cells(r, 1).Value))
+            Application.StatusBar = "Flux Hebdo : actualisation de " & nom & "..."
+            Err.Clear
+            On Error Resume Next
+            Set lo = Nothing
+            Set lo = TableauRequete(nom, CStr(ws.Cells(r, 3).Value), CStr(ws.Cells(r, 4).Value))
+            If Err.Number = 0 Then lo.QueryTable.Refresh BackgroundQuery:=False
+            If Err.Number <> 0 Then
+                s = s & "ERREUR " & nom & " : " & Left(Err.Description, 250) & vbLf
+            Else
+                s = s & "OK " & nom & " : " & lo.ListRows.Count & " lignes" & vbLf
+            End If
+            On Error GoTo 0
+        End If
+        r = r + 1
+    Loop
+    ActualiserTableaux = s
+End Function
+
+' Tableau lié à la requête : celui du classeur s'il est bien relié, sinon il est recréé au même endroit
+Private Function TableauRequete(nom As String, feuille As String, cellule As String) As ListObject
+    Dim ws As Worksheet, lo As ListObject, relie As Boolean
+    Set ws = ThisWorkbook.Worksheets(feuille)
+    For Each lo In ws.ListObjects
+        If lo.Name = nom Then
+            relie = False
+            On Error Resume Next
+            relie = (InStr(1, lo.QueryTable.Connection, "Location=" & nom & ";", vbTextCompare) > 0)
+            On Error GoTo 0
+            If relie Then
+                lo.QueryTable.BackgroundQuery = False
+                Set TableauRequete = lo
+                Exit Function
+            End If
+            lo.Delete
+            Exit For
+        End If
+    Next lo
+    Set lo = ws.ListObjects.Add(SourceType:=0, Source:= _
+        "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=" & nom & ";Extended Properties=""""", _
+        Destination:=ws.Range(cellule))
+    With lo.QueryTable
+        .CommandType = xlCmdSql
+        .CommandText = Array("SELECT * FROM [" & nom & "]")
+        .RowNumbers = False
+        .FillAdjacentFormulas = False
+        .PreserveFormatting = True
+        .RefreshOnFileOpen = False
+        .BackgroundQuery = False
+        .RefreshStyle = xlInsertDeleteCells
+        .SavePassword = False
+        .SaveData = True
+        .AdjustColumnWidth = False
+        .PreserveColumnInfo = True
+    End With
+    lo.DisplayName = nom
+    Set TableauRequete = lo
+End Function
+
+Private Function ZoneCollage() As Range
+    Set ZoneCollage = ThisWorkbook.Names(PLAGE_COLLAGE).RefersToRange
+End Function
 
 Public Sub CollerAffretement()
     Dim ws As Worksheet
@@ -62,24 +151,22 @@ Public Sub CollerAffretement()
     Exit Sub
 Erreur:
     Application.ScreenUpdating = True
-    RemettreEntetes ws
+    RemettreEntetes
     MsgBox "Le collage a échoué : " & Err.Description & vbLf & _
         "Copiez les lignes dans Access (Ctrl+C) puis recommencez.", vbExclamation, "Flux Hebdo"
 End Sub
 
 Public Sub EffacerCollageAffretement()
-    Dim ws As Worksheet
-    Set ws = ThisWorkbook.Worksheets(FEUILLE_COLLAGE)
     ZoneCollage.ClearContents
-    RemettreEntetes ws
-    ws.Activate
+    RemettreEntetes
+    ThisWorkbook.Worksheets(FEUILLE_COLLAGE).Activate
     ZoneCollage.Cells(1, 1).Select
 End Sub
 
-Private Sub RemettreEntetes(ws As Worksheet)
-    ZoneCollage.Rows(1).Resize(1, 22).Value = Array("affret", "Prep", "Code Depot", "Liv", "Date enlevement", "code transporteur", _
-        "Nom transporteur", "CodeClient", "nom", "ville", "rue", "rue 4", "cp", "NbPalettes_Ent", "NbCouches_Ent", _
-        "NbColis_Detail", "NbCartons_PK", "poids taxable", "Pds brut", "blocs", "Palettes", "commentaires")
+Private Sub RemettreEntetes()
+    ZoneCollage.Rows(1).Resize(1, 22).Value = Array("affret", "Prep", "Code Depot", "Liv", "Date enlevement", _
+        "code transporteur", "Nom transporteur", "CodeClient", "nom", "ville", "rue", "rue 4", "cp", "NbPalettes_Ent", _
+        "NbCouches_Ent", "NbColis_Detail", "NbCartons_PK", "poids taxable", "Pds brut", "blocs", "Palettes", "commentaires")
 End Sub
 
 Private Function EtatSources() As String
@@ -89,7 +176,7 @@ Private Function EtatSources() As String
     If lo Is Nothing Then Exit Function
     For Each r In lo.ListRows
         s = s & r.Range.Cells(1, 1).Value & " : "
-        If r.Range.Cells(1, 3).Value <> "" Then s = s & r.Range.Cells(1, 3).Value & " - "
+        If CStr(r.Range.Cells(1, 3).Value) <> "" Then s = s & r.Range.Cells(1, 3).Value & " - "
         s = s & r.Range.Cells(1, 6).Value & vbLf
     Next r
     EtatSources = s

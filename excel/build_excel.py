@@ -193,6 +193,7 @@ def build():
     ws_lst = wb.create_sheet("Listes")
     ws_art = wb.create_sheet("Réf Articles")
     ws_mlgt = wb.create_sheet("Réf MLGT")
+    ws_m = wb.create_sheet("_M")
 
     # ---------------- Paramètres
     ws = ws_par
@@ -635,7 +636,7 @@ def build():
         ("Paramètres, Équipes, Listes", "Dossiers des extractions et état des sources, cadences, équipes, jours travaillés, capacité du quai, mots-clés interco, départs directs, créneaux fixes, transporteurs."),
         ("Réf Articles, Réf MLGT", f"Référentiels intégrés (Fichier Article du {ref['date']}), utilisés tant qu'aucun fichier n'est indiqué dans Paramètres."),
         ("Si les requêtes n'apparaissent pas", None),
-        ("•", "Les requêtes sont intégrées au fichier (Données > Requêtes et connexions). Si Excel les a supprimées à l'ouverture, recréez-les : Données > Obtenir des données > Autres sources > Requête vide > Éditeur avancé, collez le code du fichier .pq du même nom (dossier excel/powerquery), puis nommez la requête comme le fichier."),
+        ("•", "Avec le fichier .xlsm, le bouton « Tout actualiser » recrée tout seul les requêtes et leurs tableaux (code dans la feuille masquée _M). Sinon, recréez-les : Données > Obtenir des données > Autres sources > Requête vide > Éditeur avancé, collez le code du fichier .pq du même nom (dossier excel/powerquery), puis nommez la requête comme le fichier."),
         ("•", "Créez d'abord les fonctions fx…, puis Articles, MLGT, LIKP, Affretement (Fermer et charger dans > Connexion uniquement), puis Preparation, Livraisons et Planning (chargées dans un tableau, en A1 de la feuille du même nom, à la place du tableau vide existant) et Sources (tableau « État des sources » de la feuille Paramètres, à la place du tableau vide)."),
         ("Pas encore dans cette version", None),
         ("•", "Rapatriements, réceptions SST et navettes ; verdict « réel » (la journée passe-t-elle ?) et fin estimée par créneau ; rendement réel entre deux extractions."),
@@ -650,6 +651,23 @@ def build():
             ws.cell(row=r, column=1, value=a_).font = f_bold
             c = ws.cell(row=r, column=2, value=b_); c.font = f_b; c.alignment = Alignment(wrap_text=True, vertical="top")
         r += 1
+
+    # ---------------- _M : code des requêtes, installé par la macro ToutActualiser (feuille masquée)
+    ws = ws_m
+    ws.sheet_state = "hidden"
+    header_row(ws, 1, 1, ["Requête", "Code M", "Feuille de chargement", "Cellule"], [16, 120, 22, 10])
+    target = {"Preparation": ("Préparation", "A1"), "Livraisons": ("Livraisons", "A1"), "Planning": ("Planning", "A1"),
+              "Sources": ("Paramètres", f"A{SRC_ROW}")}
+    for i, q in enumerate(FUNCTIONS + CONN_ONLY + LOADED, start=2):
+        code = read_pq(q)
+        assert len(code) < 32000 and not code.startswith("="), q
+        ws.cell(row=i, column=1, value=q).font = f_b
+        c = ws.cell(row=i, column=2, value=code); c.font = Font(name="Consolas", size=9)
+        if q in target:
+            ws.cell(row=i, column=3, value=target[q][0]).font = f_b
+            ws.cell(row=i, column=4, value=target[q][1]).font = f_b
+    ws["F1"] = "Ne pas modifier : la macro « Tout actualiser » crée ou met à jour les requêtes Power Query à partir de ce code (régénéré par build_excel.py)."
+    ws["F1"].font = f_sub
 
     wb.code_name = "ThisWorkbook"
     nvba = int(open(os.path.join(HERE, "vba", "vbaProject.sheets")).read())
