@@ -350,7 +350,7 @@ def build():
         for k, h in enumerate(hdr):
             c = ws.cell(row=a_ - 1, column=8 + k, value=h); c.font = Font(name=FONT, size=8, italic=True, color=C_MUTED)
             c.alignment = Alignment(wrap_text=True, horizontal="center")
-            ws.column_dimensions[get_column_letter(8 + k)].width = 11
+            ws.column_dimensions[get_column_letter(8 + k)].hidden = True
         for rr in range(a_, b_ + 1):
             fx = [f"=B{rr}*24", f"=IF(C{rr}<B{rr},C{rr}+1,C{rr})*24", f"=D{rr}*MAX(0,I{rr}-MAX(H{rr},{T0}))",
                   f"=SUM(J${a_}:J{rr})",
@@ -362,7 +362,7 @@ def build():
         ws.cell(row=out_row, column=2, value=fin)
     helper(pick_rows, f"$B${F0 + 1}", F0 + 3, "picking")
     helper(silo_rows, f"$B${F0 + 2}", F0 + 4, "SILO")
-    ws.cell(row=F0 + 5, column=1, value="Les postes doivent être listés dans l'ordre des horaires. Colonnes grises à droite des équipes : détail du calcul.").font = f_sub
+    pass  # (note retirée)
     dname(wb, "pFinPick", f"'Équipes'!$B${F0 + 3}")
     dname(wb, "pFinSilo", f"'Équipes'!$B${F0 + 4}")
 
@@ -479,8 +479,7 @@ def build():
     # Milieu : semaine jour par jour, l'essentiel d'abord, le détail en bas. Week-end replié (bouton + au-dessus de la colonne).
     # Droite : 3 graphiques (picking, SILO, quai) faites / à faire vs capacité.
     ws = ws_dash
-    title(ws, "Flux Hebdo Dépôt · Préparation et chargements",
-          "VL06O = avancement · LIKP = créneaux · base affrètement = palettes et blocs prévus. Bouton « Tout actualiser » après chaque nouvelle extraction.")
+    title(ws, "Flux Hebdo Dépôt · Préparation et chargements")
     sel_font = Font(name=FONT, size=13, bold=True, color="0000FF")
     ws.row_dimensions[4].height = 24
     ws["B4"] = "Lundi de la semaine"; ws["B4"].font = Font(name=FONT, size=11, bold=True); ws["B4"].alignment = Alignment(horizontal="right", vertical="center")
@@ -489,7 +488,7 @@ def build():
     for cc in ("C4", "D4"):
         ws[cc].fill = fill_in; ws[cc].border = box
     ws["C4"].font = sel_font; ws["C4"].alignment = Alignment(horizontal="center", vertical="center")
-    ws["C4"].comment = Comment("Par défaut : lundi de la semaine en cours. Choisissez une autre semaine dans la liste, ou tapez une date (un lundi).", "Flux Hebdo")
+    pass  # (note retirée)
     for k in range(9):      # lundis de S-4 à S+4 (colonne AZ masquée)
         c = ws.cell(row=1 + k, column=52, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{7 * (k - 4)}"); c.number_format = "dd/mm/yyyy"
     ws.column_dimensions["AZ"].hidden = True
@@ -505,8 +504,6 @@ def build():
     ws["G4"].font = sel_font; ws["G4"].alignment = Alignment(horizontal="center", vertical="center")
     dvc = DataValidation(type="list", formula1=f'"{",".join(CIRCUITS)}"', allow_blank=False)
     dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("G4")
-    ws["G4"].comment = Comment("Filtre tout le tableau de bord (tuiles, Aujourd'hui, semaine, graphiques) sur un circuit. "
-                               "Les capacités restent celles de toute l'équipe : le taux devient la part de la capacité prise par ce circuit.", "Flux Hebdo")
     ws["AZ12"] = '=IF(G4="Tous","<>(tous)",G4)'      # critère COUNTIFS/SUMIFS du circuit
     dname(wb, "fCircuit", "'Tableau de bord'!$AZ$12")
 
@@ -586,7 +583,7 @@ def build():
     # ---- en-tête du tableau semaine
     sec_row = D0 - 1
     ws.cell(row=sec_row, column=2, value="Semaine jour par jour").font = f_sec
-    ws.cell(row=sec_row, column=3, value="(week-end : bouton + au-dessus de la colonne J pour l'afficher)").font = f_sub
+    pass  # (note retirée)
     header_row(ws, D0, 2, ["Indicateur"] + days + ["Semaine"])
     for col, w in zip("ABCDEFGHIJK", [2, 40, 10.5, 10.5, 10.5, 10.5, 10.5, 9, 9, 12, 3]):
         ws.column_dimensions[col].width = w
@@ -679,7 +676,7 @@ def build():
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>1)"], fill=PatternFill("solid", bgColor=RED[0])))
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>=0.85)"], fill=PatternFill("solid", bgColor=ORANGE[0])))
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"ISNUMBER({rate})"], fill=PatternFill("solid", bgColor=GREEN[0])))
-    ws.cell(row=TY + 3, column=2, value="Couleurs : vert < 85 % de la capacité · orange 85–100 % · rouge > 100 %").font = Font(name=FONT, size=8, italic=True, color="A6A6A6")
+    pass  # (note retirée)
 
     # ---- Aujourd'hui (gauche) et points d'attention (droite)
     AY = 11
@@ -732,20 +729,20 @@ def build():
         c.font = f_sub; c.alignment = Alignment(horizontal="right")
         ws.merge_cells(start_row=rr, start_column=6, end_row=rr, end_column=9)
         c = ws.cell(row=rr, column=10, value=f"={src('D', name)}"); c.number_format = "dd/mm hh:mm"; c.font = f_sub
-    ws.cell(row=AY + 4, column=5).comment = Comment("Fichier lu lors du dernier « Tout actualiser ». Détail et erreurs éventuelles : feuille Paramètres, État des sources.", "Flux Hebdo")
+    pass  # (note retirée)
 
     # graphiques
     # séries « capacité » : lignes d'aide, #N/A les jours non travaillés (pas de repère tracé)
     helper = {}
     hr_ = last_row + 3
-    ws.cell(hr_ - 1, 2, "Séries des graphiques (capacité les jours travaillés)").font = Font(name=FONT, size=8, italic=True, color="A6A6A6")
+    pass  # (note retirée)
     for key in ("capp", "caps", "capq"):
         ws.cell(hr_, 2, f"=B{rowof[key]}")
         for ci in range(3, 10):
             L_ = get_column_letter(ci)
             ws.cell(hr_, ci, f"=IF(N({L_}{rowof[key]})>0,{L_}{rowof[key]},NA())")
         for ci in range(2, 10):
-            ws.cell(hr_, ci).font = Font(name=FONT, size=8, color="A6A6A6")
+            ws.cell(hr_, ci).font = Font(name=FONT, size=8, color="FFFFFF")
         helper[key] = hr_; hr_ += 1
     ws.conditional_formatting.add(f"C{last_row + 3}:I{hr_ - 1}",
         FormulaRule(formula=[f"ISNA(C{last_row + 3})"], font=Font(color="FFFFFF")))
@@ -794,7 +791,7 @@ def build():
 
     # ---------------- Planning du jour
     ws = ws_day
-    title(ws, "Planning de chargement du jour", "Un créneau par ligne, dans l'ordre des chargements. Choisissez le jour dans la liste déroulante en C4 (par défaut : aujourd'hui).")
+    title(ws, "Planning de chargement du jour")
     ws.row_dimensions[4].height = 24
     ws["B4"] = "Jour"; ws["B4"].font = Font(name=FONT, size=11, bold=True); ws["B4"].alignment = Alignment(horizontal="right", vertical="center")
     ws.merge_cells("C4:E4")
@@ -807,7 +804,7 @@ def build():
         c = ws.cell(row=1 + k, column=26, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{k}"); c.number_format = "dddd dd/mm/yyyy"
     ws.column_dimensions["Z"].hidden = True
     dvd = DataValidation(type="list", formula1="$Z$1:$Z$14", allow_blank=False, showErrorMessage=False)
-    dvd.prompt = "Choisissez un jour dans la liste (flèche à droite) ou tapez une date."; dvd.promptTitle = "Jour"
+    pass  # (note retirée)
     ws.add_data_validation(dvd); dvd.add("C4")
     pcols = [("Créneau", "Créneau", None, 14), ("Échéance prépa", "Échéance prépa", "hh:mm", 11), ("Livraisons", "Livraisons", FMT["int"], 10),
              ("Prêtes", "Prêtes", FMT["int"], 8), ("Non commencées", "Non commencées", FMT["int"], 11),
@@ -847,7 +844,7 @@ def build():
          rate=f"IF(pCapaPick>0,{T_(8)}/pCapaPick,\"\")")
     tile(ws, "M", "N", 6, "Blocs prévus", f"={T_(11)}", FMT["int"], f'={T_(10)}&" palettes · "&{T_(12)}&" non affrétées"')
     tile(ws, "O", "P", 6, "En retard", f"={late}", FMT["int"], "échéance passée, pas prêt", alert=f"{late}>0")
-    ws.cell(row=9, column=3, value="Lignes en rouge : échéance de préparation passée et créneau pas prêt.").font = Font(name=FONT, size=8, italic=True, color="A6A6A6")
+    pass  # (note retirée)
     ws.conditional_formatting.add(f"C{HR + 1}:{get_column_letter(3 + len(pcols) - 1)}{HR + NMAX}",
         FormulaRule(formula=[f'AND(ISNUMBER($D{HR + 1}),$D{HR + 1}<NOW(),LEFT(${st}{HR + 1},4)<>"Tout")'],
                     font=Font(color=RED[1]), fill=PatternFill("solid", bgColor="FDE9EC")))
