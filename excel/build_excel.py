@@ -566,6 +566,15 @@ def build():
     R("poids", "Poids prévu (t)", lambda d: f"=SUMIFS({N['Poids brut (kg)']},{crit(d)})/1000", "#,##0.0")
     R("interco", "Envois interco (livraisons)", cnt(',L_Interco,"Oui"'))
     R("ext", "Départs directs (hors totaux)", lambda d: f'=COUNTIFS(L_Date_chargement,{d}${D0 + 1},L_Dans_les_totaux,"Non",L_Circuit,fCircuit)')
+    # détail par circuit (priorité VL06O : 1 Entrepot, 2 GMS, 3 Export, 4 Allotie, 6 MDD, 9 Interco)
+    for col_, titre, unit in (("Hr picking", "Picking par circuit : heures totales", "h"),
+                              ("Hr picking à faire", "Picking par circuit : heures à faire", "h à faire"),
+                              ("Hr SILO", "SILO par circuit : heures totales", "h"),
+                              ("Hr SILO à faire", "SILO par circuit : heures à faire", "h à faire"),
+                              ("Colis picking", "Colis picking par circuit", "colis")):
+        S(titre)
+        for circ in CIRCUITS[1:]:
+            R(f"{col_}|{circ}", f"{circ} ({unit})", sm(col_, f',L_Circuit,"{circ}"'), FMT["int"] if unit == "colis" else H1)
 
     rowof = {}
     r = D0 + 3
