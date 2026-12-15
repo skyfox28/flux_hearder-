@@ -10,6 +10,7 @@ import base64, io, json, os, re, struct, sys, uuid, zipfile
 from datetime import time
 
 from openpyxl import Workbook
+from openpyxl.chart.data_source import AxDataSource, StrRef
 from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.comments import Comment
 from openpyxl.formatting.rule import CellIsRule, DataBarRule, FormulaRule
@@ -67,7 +68,7 @@ FUNCTIONS = ["fxParam", "fxText", "fxNum", "fxNorm", "fxCompact", "fxArt", "fxDa
              "fxMotCle", "fxListe", "fxChemin", "fxFichiers"]
 CONN_ONLY = ["Articles", "MLGT", "LIKP", "Affretement"]
 LOADED = ["Preparation", "Livraisons", "Planning", "Sources"]          # chargées dans un tableau (même nom)
-SRC_ROW = 22          # ligne d'en-têtes du tableau Sources (feuille Paramètres)
+SRC_ROW = 24          # ligne d'en-têtes du tableau Sources (feuille Paramètres)
 LOAD_SHEET = {"Preparation": "Préparation", "Livraisons": "Livraisons", "Planning": "Planning", "Sources": "Paramètres"}
 LOAD_AT = {"Sources": (SRC_ROW, 1)}  # Paramètres : Source (A), Chemin lu (B), Fichier lu (C), Modifié le (D), Nb fichiers (E), État (F)
 
@@ -202,6 +203,7 @@ def build():
         ("Racine des dossiers synchronisés", ROOT_FORMULA, "Dossier de votre profil Windows (C:\\Users\\votre_nom\\), calculé automatiquement. Remplacez-le si les chemins ci-dessous sont introuvables."),
         ("Dossier ou fichier VL06O", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\VL06O", "Dossier SharePoint synchronisé : la dernière extraction (date de modification) est lue. Chemin relatif à la racine ci-dessus, ou chemin complet (C:\\…), ou un fichier précis."),
         ("Dossier ou fichier LIKP", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\LIKP", "Toutes les extractions du dossier sont lues et se complètent ; la plus récente l'emporte. Vide = seulement la feuille Collage LIKP."),
+        ("LIKP : extractions lues (jours)", 30, "Seules les extractions LIKP modifiées ces N derniers jours sont lues (au moins la plus récente). 0 = toutes. Moins de fichiers = actualisation plus rapide."),
         ("Fichier Article (optionnel)", "", "FichierArticle.XLSX. Vide = référentiel intégré (feuille Réf Articles)."),
         ("Fichier MLGT (optionnel)", "", "MLGT.XLSX (MATNR, LGPLA). Vide = référentiel intégré (feuille Réf MLGT)."),
         ("Site des départs directs", "Compans", "Livraisons des codes dépôt / clients de la feuille Listes : listées à part, hors totaux."),
@@ -395,7 +397,7 @@ def build():
     # ---------------- Tableau de bord
     ws = ws_dash
     title(ws, "Flux Hebdo Dépôt · Préparation et chargements",
-          "Semaine jour par jour. VL06O = avancement, LIKP = créneaux, base affrètement = palettes et blocs prévus. Données > Actualiser tout après chaque nouvelle extraction.")
+          "Semaine jour par jour. VL06O = avancement, LIKP = créneaux, base affrètement = palettes et blocs prévus. bouton Tout actualiser après chaque nouvelle extraction.")
     ws["B4"] = "Lundi de la semaine"; ws["B4"].font = f_bold
     ws["C4"] = "=TODAY()-WEEKDAY(TODAY(),3)"; ws["C4"].number_format = "dd/mm/yyyy"; ws["C4"].font, ws["C4"].fill = f_input, fill_in
     ws["C4"].comment = Comment("Par défaut : lundi de la semaine en cours. Tapez une date (un lundi) pour afficher une autre semaine.", "Flux Hebdo")
@@ -535,18 +537,39 @@ def build():
     ws.freeze_panes = f"C{D0 + 2}"
 
     # graphiques
+    # séries « capacité » : lignes d'aide masquées, #N/A les jours non travaillés (pas de point tracé)
+    helper = {}
+    hr_ = last_row + 3
+    ws.cell(hr_ - 1, 2, "Séries des graphiques (capacité les jours travaillés)").font = Font(name=FONT, size=8, italic=True, color="A6A6A6")
+    for key in ("capp", "caps", "capq"):
+        ws.cell(hr_, 2, f"=B{rowof[key]}")
+        for ci in range(3, 10):
+            L = get_column_letter(ci)
+            ws.cell(hr_, ci, f"=IF(N({L}{rowof[key]})>0,{L}{rowof[key]},NA())")
+        for ci in range(2, 10):
+            ws.cell(hr_, ci).font = Font(name=FONT, size=8, color="A6A6A6")
+        helper[key] = hr_; hr_ += 1
+    ws.conditional_formatting.add(f"C{last_row + 3}:I{hr_ - 1}",
+        FormulaRule(formula=[f"ISNA(C{last_row + 3})"], font=Font(color="FFFFFF")))
     cats = Reference(ws, min_col=3, max_col=9, min_row=D0)
-    def combo(title_, stack_rows, line_row, ytitle, anchor):
-        bar = BarChart(); bar.type = "col"; bar.grouping = "stacked"; bar.overlap = 100
-        for rr in stack_rows:
+    def combo(title_, stack_rows, colors, line_row, ytitle, anchor):
+        bar = BarChart(); bar.type = "col"; bar.grouping = "stacked"; bar.overlap = 100; bar.gapWidth = 60
+        for rr, colr in zip(stack_rows, colors):
             bar.add_data(Reference(ws, min_col=2, max_col=9, min_row=rr), from_rows=True, titles_from_data=True)
+            sp = bar.series[-1].graphicalProperties
+            sp.solidFill = colr; sp.line.solidFill = colr
         bar.set_categories(cats)
         ln = LineChart()
-        ln.add_data(Reference(ws, min_col=2, max_col=9, min_row=line_row), from_rows=True, titles_from_data=True)
-        ln.series[0].graphicalProperties.line.dashStyle = "dash"
-        ln.series[0].graphicalProperties.line.solidFill = "C00000"
-        ln.series[0].smooth = False
-        ln.series[0].marker.symbol = "none"
+        ln.add_data(Reference(ws, min_col=2, max_col=9, min_row=helper[line_row]), from_rows=True, titles_from_data=True)
+        ln.set_categories(cats)
+        s0 = ln.series[0]
+        s0.graphicalProperties.line.noFill = True          # pas de trait : un repère par jour
+        s0.marker.symbol = "dash"; s0.marker.size = 20
+        s0.marker.graphicalProperties.solidFill = "C00000"
+        s0.marker.graphicalProperties.line.solidFill = "C00000"
+        s0.smooth = False
+        for se in list(bar.series) + list(ln.series):   # jours = texte : strRef (sinon 1, 2, 3… sur l'axe)
+            se.cat = AxDataSource(strRef=StrRef(f=f"'Tableau de bord'!$C${D0}:$I${D0}"))
         bar += ln
         bar.title = title_; bar.y_axis.title = ytitle
         bar.height, bar.width = 7.5, 16
@@ -555,11 +578,13 @@ def build():
         bar.title.overlay = False
         bar.y_axis.title.overlay = False
         bar.x_axis.delete = False; bar.y_axis.delete = False
+        bar.x_axis.axPos = "b"
+        bar.y_axis.scaling.min = 0
         bar.y_axis.majorGridlines = None
         ws.add_chart(bar, anchor)
-    combo("Picking : heures faites / à faire vs capacité", [rowof["hpf"], rowof["hpr"]], rowof["capp"], "heures", f"L{D0}")
-    combo("SILO : heures faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], rowof["caps"], "heures", f"L{D0 + 16}")
-    combo("Blocs prévus (affrètement) vs capacité du quai", [rowof["blocs"]], rowof["capq"], "blocs", f"L{D0 + 32}")
+    combo("Picking : heures faites / à faire vs capacité", [rowof["hpf"], rowof["hpr"]], ["70AD47", "ED7D31"], "capp", "heures", f"L{D0}")
+    combo("SILO : heures faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], ["70AD47", "ED7D31"], "caps", "heures", f"L{D0 + 16}")
+    combo("Blocs prévus (affrètement) vs capacité du quai", [rowof["blocs"]], ["4472C4"], "capq", "blocs", f"L{D0 + 32}")
 
     # ---------------- Planning du jour
     ws = ws_day

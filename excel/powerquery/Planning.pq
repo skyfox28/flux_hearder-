@@ -1,7 +1,16 @@
 // Planning de chargement : un créneau par ligne, jour par jour (livraisons comptées dans les totaux du dépôt).
 // « Clé » = n° de série de la date | rang du créneau dans la journée : elle alimente le planning du jour du tableau de bord.
 let
-    L = Table.SelectRows(Livraisons, each [#"Dans les totaux"] = "Oui" and [#"Date chargement"] <> null),
+    // Lecture du tableau « Livraisons » déjà chargé (la macro Tout actualiser l'actualise juste avant) : rien n'est recalculé.
+    Feuille = Excel.CurrentWorkbook(){[Name = "Livraisons"]}[Content],
+    Textes = {"Livraison", "Créneau", "Statut prépa", "Dans les totaux", "Affrétée"},
+    Nombres = {"Pal SILO", "Pal SILO à faire", "Colis picking", "Colis picking à faire", "Hr SILO", "Hr SILO à faire",
+               "Hr picking", "Hr picking à faire", "Palettes prévues", "Blocs prévus"},
+    L0 = Table.TransformColumns(Table.SelectColumns(Feuille, Textes & Nombres & {"Date chargement", "Début créneau", "Échéance prépa"}),
+        List.Transform(Textes, (c) => {c, fxText, type text}) & List.Transform(Nombres, (c) => {c, fxNum, type number})
+        & {{"Date chargement", fxDate, type nullable date}, {"Début créneau", fxTime, type text},
+           {"Échéance prépa", each if _ = null then null else DateTime.From(_), type nullable datetime}}),
+    L = Table.Buffer(Table.SelectRows(L0, each [Livraison] <> "" and [#"Dans les totaux"] = "Oui" and [#"Date chargement"] <> null)),
     G = Table.Group(L, {"Date chargement", "Début créneau", "Créneau"}, {{"T", each _, type table}}),
     Somme = (t as table, c as text) as number => List.Sum({0} & List.RemoveNulls(Table.Column(t, c))),
     Lignes = List.Transform(Table.ToRecords(G), (g) =>

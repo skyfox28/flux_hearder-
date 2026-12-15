@@ -21,7 +21,17 @@ let
     ReglesOk = List.Select(Regles, each [cle] <> "" and [debut] <> "" and [fin] <> ""),
 
     // --- VL06O agrégée par livraison
-    Groupes = Table.Group(Preparation, {"Livraison"}, {{"P", each _, type table}}),
+    // Lecture du tableau « Preparation » déjà chargé dans la feuille (la macro Tout actualiser l'actualise juste avant) :
+    // la VL06O n'est pas relue une deuxième fois.
+    Feuille = Excel.CurrentWorkbook(){[Name = "Preparation"]}[Content],
+    Textes = {"Livraison", "Réceptionnaire", "Ville", "Circuit", "Interco", "Plateforme interco", "Statut prélèvement",
+              "Statut WM", "Avancement", "Sans fiche article"},
+    Nombres = {"Priorité", "Colis", "Pal SILO", "Colis picking", "Hr SILO", "Hr picking"},
+    Prep0 = Table.TransformColumns(Table.SelectColumns(Feuille, Textes & Nombres & {"Date chargement"}),
+        List.Transform(Textes, (c) => {c, fxText, type text}) & List.Transform(Nombres, (c) => {c, fxNum, type number})
+        & {{"Date chargement", fxDate, type nullable date}}),
+    Prep = Table.Buffer(Table.SelectRows(Prep0, each [Livraison] <> "")),
+    Groupes = Table.Group(Prep, {"Livraison"}, {{"P", each _, type table}}),
     VL = Table.FromRecords(List.Transform(Table.ToRecords(Groupes), (g) =>
         let
             P = g[P], p0 = P{0},
@@ -50,16 +60,17 @@ let
             hrSilo = number, hrSiloF = number, hrPick = number, hrPickF = number, sansFiche = number
         ]),
     AvecVL = not Table.IsEmpty(VL),
-    AF = Affretement,
-    Cles = Table.FromList(List.Distinct(List.Combine({Table.Column(VL, "LivNorm"), Table.Column(AF, "LivNorm")})), Splitter.SplitByNothing(), {"LivNorm"}),
-    J1 = Table.NestedJoin(Cles, {"LivNorm"}, VL, {"LivNorm"}, "v", JoinKind.LeftOuter),
-    J2 = Table.NestedJoin(J1, {"LivNorm"}, AF, {"LivNorm"}, "a", JoinKind.LeftOuter),
-    J3 = Table.NestedJoin(J2, {"LivNorm"}, LIKP, {"LivNorm"}, "k", JoinKind.LeftOuter),
-    Lignes = List.Transform(Table.ToRecords(J3), (r) =>
+    AF = Table.Buffer(Affretement),
+    VLb = Table.Buffer(VL),
+    // dictionnaires n° de livraison -> ligne (recherche directe, sans jointure ligne à ligne)
+    Dico = (t0 as table) as record => let t = Table.Distinct(t0, {"LivNorm"}) in Record.FromList(Table.ToRecords(t), Table.Column(t, "LivNorm")),
+    DVL = Dico(VLb), DAF = Dico(AF), DK = Dico(Table.Buffer(LIKP)),
+    Cles = List.Distinct(List.Combine({Table.Column(VLb, "LivNorm"), Table.Column(AF, "LivNorm")})),
+    Lignes = List.Transform(Cles, (cle) =>
         let
-            v = if Table.IsEmpty(r[v]) then null else r[v]{0},
-            a = if Table.IsEmpty(r[a]) then null else r[a]{0},
-            k = if Table.IsEmpty(r[k]) then null else r[k]{0},
+            v = Record.FieldOrDefault(DVL, cle, null),
+            a = Record.FieldOrDefault(DAF, cle, null),
+            k = Record.FieldOrDefault(DK, cle, null),
             ext = a <> null and a[#"Départ direct"],
             nom = if v <> null then v[nom] else a[Client],
             jour = if k <> null then k[#"Date LIKP"] else if v <> null and v[dc] <> null then v[dc] else if a <> null then a[#"Date enlèvement"] else null,

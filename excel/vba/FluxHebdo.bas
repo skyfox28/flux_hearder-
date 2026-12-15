@@ -13,9 +13,13 @@ Private Const FEUILLE_M As String = "_M"              ' A : nom, B : code M, C :
 Private Const PLAGE_COLLAGE As String = "rAffretement" ' nom défini : en-têtes + lignes collées
 
 Public Sub ToutActualiser()
-    Dim t As Double, rapport As String
+    Dim t As Double, rapport As String, calc As Long
     On Error GoTo Erreur
     t = Timer
+    calc = Application.Calculation
+    ' pas de recalcul des formules du tableau de bord entre chaque requête : un seul recalcul à la fin
+    Application.Calculation = xlCalculationManual
+    Application.ScreenUpdating = False
     Application.Cursor = xlWait
     Application.StatusBar = "Flux Hebdo : installation des requêtes..."
     ' équivalent de « Ignorer les niveaux de confidentialité » pour ce classeur
@@ -25,7 +29,9 @@ Public Sub ToutActualiser()
     InstallerRequetes
     Application.StatusBar = "Flux Hebdo : lecture des extractions VL06O, LIKP et de l'affrètement..."
     rapport = ActualiserTableaux()
+    Application.Calculation = calc
     Application.Calculate
+    Application.ScreenUpdating = True
     Application.Cursor = xlDefault
     Application.StatusBar = False
     ThisWorkbook.Worksheets("Tableau de bord").Activate
@@ -33,6 +39,8 @@ Public Sub ToutActualiser()
         IIf(InStr(rapport, "ERREUR") > 0, vbExclamation, vbInformation), "Flux Hebdo : actualisation"
     Exit Sub
 Erreur:
+    If calc <> 0 Then Application.Calculation = calc
+    Application.ScreenUpdating = True
     Application.Cursor = xlDefault
     Application.StatusBar = False
     MsgBox "L'actualisation s'est arrêtée :" & vbLf & Err.Description, vbExclamation, "Flux Hebdo"
@@ -61,7 +69,7 @@ End Sub
 
 ' Actualise, dans l'ordre de la feuille _M, chaque requête chargée dans un tableau
 Private Function ActualiserTableaux() As String
-    Dim ws As Worksheet, r As Long, nom As String, lo As ListObject, s As String
+    Dim ws As Worksheet, r As Long, nom As String, lo As ListObject, s As String, t0 As Double
     Set ws = ThisWorkbook.Worksheets(FEUILLE_M)
     r = 2
     Do While Trim(CStr(ws.Cells(r, 1).Value)) <> ""
@@ -69,6 +77,7 @@ Private Function ActualiserTableaux() As String
             nom = Trim(CStr(ws.Cells(r, 1).Value))
             Application.StatusBar = "Flux Hebdo : actualisation de " & nom & "..."
             Err.Clear
+            t0 = Timer
             On Error Resume Next
             Set lo = Nothing
             Set lo = TableauRequete(nom, CStr(ws.Cells(r, 3).Value), CStr(ws.Cells(r, 4).Value))
@@ -76,7 +85,7 @@ Private Function ActualiserTableaux() As String
             If Err.Number <> 0 Then
                 s = s & "ERREUR " & nom & " : " & Left(Err.Description, 250) & vbLf
             Else
-                s = s & "OK " & nom & " : " & lo.ListRows.Count & " lignes" & vbLf
+                s = s & "OK " & nom & " : " & lo.ListRows.Count & " lignes (" & Format(Timer - t0, "0") & " s)" & vbLf
             End If
             On Error GoTo 0
         End If

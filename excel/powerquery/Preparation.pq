@@ -34,13 +34,13 @@ let
     }),
     Postes = Table.SelectRows(Propre, each [liv] <> "" and [pk] <> 0),
     AvecCle = Table.AddColumn(Postes, "ArtNorm", each fxArt([art]), type text),
-    JArt = Table.ExpandTableColumn(Table.NestedJoin(AvecCle, {"ArtNorm"}, Articles, {"ArtNorm"}, "A", JoinKind.LeftOuter),
+    JArt = Table.ExpandTableColumn(Table.NestedJoin(AvecCle, {"ArtNorm"}, Table.Buffer(Articles), {"ArtNorm"}, "A", JoinKind.LeftOuter),
         "A", {"UQ/PAL", "Marque", "Format"}, {"uqpal", "marque", "format"}),
-    JMlgt = Table.ExpandTableColumn(Table.NestedJoin(JArt, {"ArtNorm"}, MLGT, {"ArtNorm"}, "M", JoinKind.LeftOuter),
+    JMlgt = Table.ExpandTableColumn(Table.NestedJoin(JArt, {"ArtNorm"}, Table.Buffer(MLGT), {"ArtNorm"}, "M", JoinKind.LeftOuter),
         "M", {"Emplacement"}, {"empl"}),
     Magasins = Table.TransformColumns(Excel.CurrentWorkbook(){[Name = "tMagasins"]}[Content],
         {{"Magasin", each let m = fxText(_) in if m <> "" and Text.Select(m, {"0".."9"}) = m then Text.PadStart(m, 4, "0") else m}}),
-    JMag = Table.ExpandTableColumn(Table.NestedJoin(JMlgt, {"mag"}, Magasins, {"Magasin"}, "G", JoinKind.LeftOuter),
+    JMag = Table.ExpandTableColumn(Table.NestedJoin(JMlgt, {"mag"}, Table.Buffer(Magasins), {"Magasin"}, "G", JoinKind.LeftOuter),
         "G", {"Lieu"}, {"lieu"}),
     CadSilo = List.Max({1, fxNum(fxParam("Cadence SILO (pal/h)"))}),
     CadEnt = List.Max({1, fxNum(fxParam("Cadence picking Entrepôt, GMS, Allotie, Interco (colis/h)"))}),
@@ -48,7 +48,7 @@ let
     CadMdd = List.Max({1, fxNum(fxParam("Cadence picking MDD (colis/h)"))}),
     Circuits = [#"1" = "Entrepot", #"2" = "GMS", #"3" = "Export", #"4" = "Allotie", #"6" = "MDD", #"9" = "Interco"],
     MotsInterco = fxListe("tInterco"),
-    Calc = Table.FromRecords(List.Transform(Table.ToRecords(JMag), (r) =>
+    Calc = Table.FromRecords(List.Transform(Table.ToRecords(Table.Buffer(JMag)), (r) =>
         let
             circuit = Record.FieldOrDefault(Circuits, Text.From(r[prio]), "???"),
             uq = if r[uqpal] = null then 0 else r[uqpal],

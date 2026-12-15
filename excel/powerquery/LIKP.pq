@@ -38,11 +38,17 @@ let
                 List.ContainsAny(List.Transform(LignesF{i}, fxNorm), {"vbeln", "livraison", "delivery"})), null)
         in
             if H = null then #table(Record.FieldNames(Spec), {}) else fxPick(LignesF, H, Spec),
-    // toutes les extractions du dossier, la plus récente d'abord (elle l'emporte en cas de doublon) ;
+    // extractions des N derniers jours (paramètre ; au moins la plus récente), la plus récente d'abord
+    Jours = fxNum(fxParam("LIKP : extractions lues (jours)")),
+    TousF = if Chemin = "" then #table({"Content", "Date modified"}, {}) else fxFichiers(Chemin),
+    Recents = if Jours <= 0 or Table.RowCount(TousF) <= 1 then TousF
+              else let R = Table.SelectRows(TousF, each [#"Date modified"] = null or [#"Date modified"] >= DateTime.LocalNow() - #duration(Jours, 0, 0, 0))
+                   in if Table.IsEmpty(R) then Table.FirstN(TousF, 1) else R,
+    // toutes ces extractions, la plus récente d'abord (elle l'emporte en cas de doublon) ;
     // un fichier illisible est ignoré
     Fichier =
         if Chemin = "" then #table(Record.FieldNames(Spec), {})
-        else Table.Combine({#table(Record.FieldNames(Spec), {})} & List.Transform(fxFichiers(Chemin)[Content], (c) =>
+        else Table.Combine({#table(Record.FieldNames(Spec), {})} & List.Transform(Recents[Content], (c) =>
             try LireFichier(c) otherwise #table(Record.FieldNames(Spec), {}))),
     Tout = Table.Combine({Tableau, Fichier}),
     Lignes = List.Transform(Table.ToRecords(Tout), (r) =>

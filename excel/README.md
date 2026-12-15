@@ -16,7 +16,7 @@ Rapatriements, réceptions SST, navettes et verdict « réel » ne sont pas dans
    - `…\Flux_hebdo\LIKP` : toutes les extractions sont lues, la plus récente l'emporte.
    Ces chemins sont ajoutés à la « Racine des dossiers synchronisés » (`C:\Users\votre_nom\`), calculée automatiquement. Si un dossier est introuvable, collez son chemin complet depuis la barre d'adresse de l'Explorateur.
 3. **Données > Obtenir des données > Options de requête > Classeur actif > Confidentialité** : cocher « Ignorer les niveaux de confidentialité ».
-4. Bouton **« Tout actualiser »** du Tableau de bord (ou **Données > Actualiser tout**, Ctrl+Alt+F5). Le bloc *État des sources* de la feuille Paramètres affiche le fichier lu, sa date, ou l'erreur.
+4. Bouton **« Tout actualiser »** du Tableau de bord. Il actualise les requêtes dans l'ordre (Préparation → Livraisons → Planning → Sources), car *Livraisons* et *Planning* relisent les tableaux déjà chargés plutôt que de tout recalculer : c'est ce qui rend l'actualisation rapide. Avec **Données > Actualiser tout**, l'ordre n'est pas garanti : lancez-le deux fois. Le bloc *État des sources* de la feuille Paramètres affiche le fichier lu, sa date, ou l'erreur.
 
 **Base affrètement** : copier-coller depuis Access dans la feuille *Collage affrètement*. Le mode opératoire est en haut de la feuille :
 1. effacer l'ancien collage ;
@@ -56,7 +56,7 @@ python3 excel/build_excel.py
 
 | Bouton | Macro | Action |
 |---|---|---|
-| Tout actualiser (Tableau de bord, Planning du jour, Mode d'emploi) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source |
+| Tout actualiser (Tableau de bord, Planning du jour, Mode d'emploi) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source et la durée de chaque requête |
 | Coller depuis Access et actualiser (Collage affrètement) | `CollerAffretement` | Efface l'ancien collage, colle le presse-papiers en haut de la zone, puis lance `ToutActualiser` |
 | Effacer le collage (Collage affrètement) | `EffacerCollageAffretement` | Vide la zone de collage et remet les en-têtes de l'export complet |
 

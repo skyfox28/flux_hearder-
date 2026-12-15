@@ -13,7 +13,7 @@ let
                      Modif = if N = 0 then null else F{0}[#"Date modified"],
                      Nb = N,
                      Etat = if N = 0 then "Aucun fichier Excel dans ce dossier"
-                            else if tous then "OK : les " & Text.From(N) & " fichiers sont lus (le plus récent l'emporte)"
+                            else if tous then "OK : " & Text.From(N) & " fichiers dans le dossier ; ceux des " & Text.From(fxNum(fxParam("LIKP : extractions lues (jours)"))) & " derniers jours sont lus (le plus récent l'emporte)"
                             else "OK : dernière extraction lue"]
         in
             if Chemin = "" then [Source = source, #"Chemin lu" = "", #"Fichier lu" = "", #"Modifié le" = null, #"Nb fichiers" = 0, État = "Non renseigné"]
