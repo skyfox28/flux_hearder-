@@ -22,7 +22,9 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PQ_DIR = os.path.join(HERE, "powerquery")
-OUT = os.path.join(HERE, "Flux_Hebdo_PowerQuery.xlsx")
+OUT = os.path.join(HERE, "Flux_Hebdo_PowerQuery.xlsx")          # sans macros
+OUT_XLSM = os.path.join(HERE, "Flux_Hebdo_PowerQuery.xlsm")     # avec les boutons « Tout actualiser » et « Coller depuis Access »
+VBA_BIN = os.path.join(HERE, "vba", "vbaProject.bin")
 APP = os.path.join(ROOT, "index.html")
 VERSION = "1.0.0"
 
@@ -165,6 +167,7 @@ def data_table(ws, name, row, col, headers, rows, widths=None, input_cols=(), fm
 
 def title(ws, text, sub=None):
     ws["A1"] = text; ws["A1"].font = f_title
+    ws.row_dimensions[1].height = 26
     if sub:
         ws["A2"] = sub; ws["A2"].font = f_sub
     ws.sheet_view.showGridLines = False
@@ -283,22 +286,22 @@ def build():
     # ---------------- Collage affrètement (plage libre nommée rAffretement : avec ou sans en-têtes, colonnes dans n'importe quel ordre)
     ws = ws_aff
     title(ws, "Collage de la base affrètement")
-    AFF_H, AFF_N, AFF_W = 8, 3000, 30            # ligne des en-têtes, lignes de données, colonnes de la plage
+    AFF_H, AFF_N, AFF_W = 12, 3000, 30           # ligne des en-têtes, lignes de données, colonnes de la plage
     steps = [
         ("1.", "Dans Access, ouvrez l'export de la base affrètement, cliquez sur le coin en haut à gauche de la feuille de données (tout sélectionner), puis Ctrl+C."),
-        ("2.", f"Ici, effacez l'ancien collage : cliquez sur la cellule A{AFF_H}, Ctrl+Maj+Fin, puis Suppr."),
-        ("3.", f"Cliquez sur la cellule A{AFF_H} et Ctrl+V. Les en-têtes d'Access sont collés avec les données : les colonnes sont reconnues par leur nom, dans n'importe quel ordre."),
-        ("4.", "Données > Actualiser tout. Le nombre de livraisons reconnues s'affiche ci-contre (et dans Paramètres > État des sources)."),
+        ("2.", f"Cliquez sur le bouton « Coller depuis Access et actualiser » ci-dessus : il efface l'ancien collage, colle en A{AFF_H} avec les en-têtes et relit tout."),
+        ("3.", f"Sans le bouton (fichier .xlsx) : cliquez sur A{AFF_H}, Ctrl+Maj+Fin, Suppr, puis Ctrl+V en A{AFF_H}, puis Données > Actualiser tout."),
+        ("4.", "Les colonnes sont reconnues par leur nom, dans n'importe quel ordre. Le nombre de livraisons reconnues s'affiche ci-contre."),
     ]
     for i, (n_, t_) in enumerate(steps):
-        ws.cell(row=2 + i, column=1, value=n_).font = f_bold
-        c = ws.cell(row=2 + i, column=2, value=t_); c.font = f_b
-    ws.cell(row=6, column=2, value=f"Sans en-têtes : collez en A{AFF_H + 1}, colonnes dans l'ordre de la ligne {AFF_H} (export complet). La ligne de totaux et les lignes vides sont ignorées. Plage lue : A{AFF_H}:{get_column_letter(AFF_W)}{AFF_H + AFF_N}.").font = f_sub
-    ws["L2"] = "Lignes collées"; ws["L2"].font = f_b
-    ws["N2"] = f"=MAX(0,COUNTA(A{AFF_H}:A{AFF_H + AFF_N})-1)"; ws["N2"].font = f_bold
-    ws["L3"] = "Livraisons reconnues"; ws["L3"].font = f_b
-    ws["N3"] = '=IFERROR(INDEX(\'Paramètres\'!$F:$F,MATCH("Affrètement (collage)",\'Paramètres\'!$A:$A,0)),"Actualiser")'; ws["N3"].font = f_bold
-    ws["L4"] = "(après Données > Actualiser tout)"; ws["L4"].font = f_sub
+        ws.cell(row=6 + i, column=1, value=n_).font = f_bold
+        c = ws.cell(row=6 + i, column=2, value=t_); c.font = f_b
+    ws.cell(row=10, column=2, value=f"Sans en-têtes : collez en A{AFF_H + 1}, colonnes dans l'ordre de la ligne {AFF_H} (export complet). La ligne de totaux et les lignes vides sont ignorées. Plage lue : A{AFF_H}:{get_column_letter(AFF_W)}{AFF_H + AFF_N}.").font = f_sub
+    ws["I2"] = "Lignes collées"; ws["I2"].font = f_b
+    ws["J2"] = f"=MAX(0,COUNTA(A{AFF_H}:A{AFF_H + AFF_N})-1)"; ws["J2"].font = f_bold
+    ws["I3"] = "Livraisons reconnues"; ws["I3"].font = f_b
+    ws["J3"] = '=IFERROR(INDEX(\'Paramètres\'!$F:$F,MATCH("Affrètement (collage)",\'Paramètres\'!$A:$A,0)),"Actualiser")'; ws["J3"].font = f_bold
+    ws["I4"] = "(après actualisation)"; ws["I4"].font = f_sub
     aff_cols = ["affret", "Prep", "Code Depot", "Liv", "Date enlevement", "code transporteur", "Nom transporteur", "CodeClient",
                 "nom", "ville", "rue", "rue 4", "cp", "NbPalettes_Ent", "NbCouches_Ent", "NbColis_Detail", "NbCartons_PK",
                 "poids taxable", "Pds brut", "blocs", "Palettes", "commentaires"]
@@ -604,15 +607,15 @@ def build():
     title(ws, f"Flux Hebdo Dépôt · classeur Power Query · v{VERSION}", "Équivalent Excel de l'app Flux Hebdo (V1 : préparation VL06O, créneaux LIKP, base affrètement).")
     lines = [
         ("Première utilisation", None),
-        ("1.", "Ouvrez le classeur, puis cliquez sur « Activer le contenu » si Excel le demande (connexions de données)."),
+        ("1.", "Ouvrez Flux_Hebdo_PowerQuery.xlsm et cliquez sur « Activer le contenu » (macros et connexions). Si Excel affiche « Microsoft a bloqué l'exécution des macros » : fermez le fichier, clic droit dessus > Propriétés > cochez « Débloquer » > OK, puis rouvrez-le."),
         ("2.", "Feuille Paramètres : les dossiers VL06O et LIKP (SharePoint synchronisé, « Flux_hebdo ») sont déjà renseignés. Vérifiez la « Racine des dossiers synchronisés » (C:\\Users\\votre_nom\\) : elle est calculée automatiquement."),
         ("3.", "Données > Obtenir des données > Options de requête > Classeur actif > Confidentialité : cochez « Ignorer les niveaux de confidentialité ». Sans ce réglage, Excel peut afficher « Formula.Firewall … reconstruisez cette combinaison de données »."),
-        ("4.", "Données > Actualiser tout. Les feuilles Livraisons, Planning et Préparation se remplissent, puis le Tableau de bord et le Planning du jour."),
+        ("4.", "Bouton « Tout actualiser » du Tableau de bord (ou Données > Actualiser tout, Ctrl+Alt+F5). La macro lit les dernières extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin, puis affiche le fichier lu pour chaque source."),
         ("5.", "Paramètres > État des sources : fichier lu et date, ou message d'erreur (dossier introuvable, aucun fichier…). Si un dossier est introuvable, collez son chemin complet depuis l'Explorateur Windows (barre d'adresse)."),
         ("Chaque jour", None),
-        ("•", "VL06O : déposez la nouvelle extraction dans le dossier VL06O ; la plus récente (date de modification) est lue. Puis Données > Actualiser tout."),
+        ("•", "VL06O : déposez la nouvelle extraction dans le dossier VL06O ; la plus récente (date de modification) est lue. Puis bouton « Tout actualiser »."),
         ("•", "LIKP : déposez les extractions dans le dossier LIKP ; elles se complètent, la plus récente l'emporte. La feuille Collage LIKP sert à saisir l'heure d'une livraison sans créneau (prioritaire)."),
-        ("•", "Base affrètement : copier-coller de l'export Access dans la feuille Collage affrètement (mode opératoire en haut de la feuille)."),
+        ("•", "Base affrètement : dans Access, tout sélectionner + Ctrl+C, puis bouton « Coller depuis Access et actualiser » de la feuille Collage affrètement."),
         ("•", "Tableau de bord : changez la date en C4 pour une autre semaine. Planning du jour : changez la date en C4."),
         ("Méthode de calcul (identique à l'app et au classeur Analyse_Activité_Préparation)", None),
         ("•", "Postes VL06O à Number of Packages = 0 exclus. UQ/PAL vient du Fichier Article (UQA = PAL, hors ROH et ZNVM), codes comparés sans zéros de tête."),
@@ -648,6 +651,11 @@ def build():
             c = ws.cell(row=r, column=2, value=b_); c.font = f_b; c.alignment = Alignment(wrap_text=True, vertical="top")
         r += 1
 
+    wb.code_name = "ThisWorkbook"
+    nvba = int(open(os.path.join(HERE, "vba", "vbaProject.sheets")).read())
+    assert nvba == len(wb.worksheets), f"vbaProject.bin prévu pour {nvba} feuilles : lancez excel/vba/build_vba.sh {len(wb.worksheets)}"
+    for i, w in enumerate(wb.worksheets, start=1):
+        w.sheet_properties.codeName = f"Feuil{i}"
     wb.active = 1
     tmp = OUT + ".tmp"
     wb.save(tmp)
@@ -788,11 +796,107 @@ def inject(tmp, qinfo):
     files["xl/_rels/workbook.xml.rels"] = rels.encode("utf-8")
     files["[Content_Types].xml"] = ct.encode("utf-8")
 
+    write_zip(OUT, files)
+    write_zip(OUT_XLSM, with_macros(dict(files)))
+    os.remove(tmp)
+
+
+def write_zip(path, files):
     order = ["[Content_Types].xml"] + [n for n in files if n != "[Content_Types].xml"]
-    with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for n in order:
             z.writestr(n, files[n])
-    os.remove(tmp)
+
+
+# ---------------------------------------------------------------- macros et boutons (.xlsm)
+BUTTONS = {
+    # feuille : [(macro, texte, (col0, ligne0, col1, ligne1) en index 0, couleur)]
+    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (11, 2, 14, 5), "2F5D8A")],
+    "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (6, 2, 9, 5), "2F5D8A")],
+    "Collage affrètement": [("CollerAffretement", "▶  Coller depuis Access et actualiser", (0, 1, 5, 4), "2F5D8A"),
+                            ("EffacerCollageAffretement", "Effacer le collage", (5, 1, 7, 4), "8A8F98")],
+    "Mode d'emploi": [("ToutActualiser", "▶  Tout actualiser", (2, 0, 4, 2), "2F5D8A")],
+}
+
+
+def sheet_paths(files):
+    wbxml = files["xl/workbook.xml"].decode("utf-8")
+    rels = files["xl/_rels/workbook.xml.rels"].decode("utf-8")
+    targets = {}
+    for rel in re.findall(r"<Relationship [^>]*/>", rels):
+        rid = re.search(r'Id="([^"]+)"', rel).group(1)
+        targets[rid] = re.search(r'Target="([^"]+)"', rel).group(1)
+    out = {}
+    for tag in re.findall(r"<sheet [^>]*/>", wbxml):
+        name = re.search(r'name="([^"]+)"', tag).group(1).replace("&apos;", "'").replace("&amp;", "&")
+        t = targets[re.search(r'r:id="([^"]+)"', tag).group(1)]
+        out[name] = "xl/" + t.lstrip("/").replace("xl/", "", 1) if not t.startswith("/xl/") else t[1:]
+    return out
+
+
+def shape_xml(idx, macro, text, pos, color):
+    c0, r0, c1, r1 = pos
+    return (f'<xdr:twoCellAnchor editAs="absolute"><xdr:from><xdr:col>{c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+            f'<xdr:to><xdr:col>{c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            f'<xdr:sp macro="[0]!{macro}" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{idx}" name="Bouton {xml_attr(macro)} {idx}" descr="{xml_attr(text)}"/><xdr:cNvSpPr/></xdr:nvSpPr>'
+            f'<xdr:spPr><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:ln><a:noFill/></a:ln></xdr:spPr>'
+            f'<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="72000" rIns="72000" rtlCol="0" anchor="ctr"/><a:lstStyle/>'
+            f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="fr-FR" sz="1100" b="1"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr>'
+            f'<a:t>{xml_attr(text)}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData fPrintsWithSheet="0"/></xdr:twoCellAnchor>')
+
+
+def with_macros(files):
+    ct = files["[Content_Types].xml"].decode("utf-8")
+    ct = ct.replace("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "application/vnd.ms-excel.sheet.macroEnabled.main+xml")
+    ct = ct.replace("</Types>", '<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>')
+    files["xl/vbaProject.bin"] = open(VBA_BIN, "rb").read()
+    rels = files["xl/_rels/workbook.xml.rels"].decode("utf-8")
+    rels = rels.replace("</Relationships>", '<Relationship Id="rIdVba1" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>')
+    files["xl/_rels/workbook.xml.rels"] = rels.encode("utf-8")
+    paths = sheet_paths(files)
+    ndraw = max([int(m) for n in files for m in re.findall(r"xl/drawings/drawing(\d+)\.xml$", n)] or [0])
+    for sheet, buttons in BUTTONS.items():
+        sp = paths[sheet]
+        srels_p = sp.replace("worksheets/", "worksheets/_rels/") + ".rels"
+        sxml = files[sp].decode("utf-8")
+        shapes = "".join(shape_xml(1000 + i, *b) for i, b in enumerate(buttons))
+        m = re.search(r'<drawing [^>]*r:id="([^"]+)"[^>]*/>', sxml)
+        if m:      # dessin existant (graphiques) : on y ajoute les boutons
+            srels = files[srels_p].decode("utf-8")
+            rel = re.search(r'<Relationship [^>]*Id="%s"[^>]*/>' % m.group(1), srels).group(0)
+            target = re.search(r'Target="([^"]+)"', rel).group(1)
+            dp = "xl/drawings/" + target.split("/")[-1]
+            dxml = files[dp].decode("utf-8")
+            if "</xdr:wsDr>" in dxml:
+                dxml = dxml.replace("</xdr:wsDr>", shapes + "</xdr:wsDr>")
+            else:      # dessin openpyxl : espace de noms par défaut, on déclare les préfixes xdr et a
+                dxml = dxml.replace("<wsDr ", '<wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ', 1)
+                if 'xmlns:a="' not in dxml[:dxml.index(">")]:
+                    dxml = dxml.replace("<wsDr ", '<wsDr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ', 1)
+                dxml = dxml.replace("</wsDr>", shapes + "</wsDr>")
+            files[dp] = dxml.encode("utf-8")
+        else:      # nouveau dessin
+            ndraw += 1
+            dp = f"xl/drawings/drawing{ndraw}.xml"
+            files[dp] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+                         'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + shapes + "</xdr:wsDr>").encode("utf-8")
+            ct = ct.replace("</Types>", f'<Override PartName="/{dp}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>')
+            rel = f'<Relationship Id="rIdBtn1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing{ndraw}.xml"/>'
+            if srels_p in files:
+                files[srels_p] = files[srels_p].decode("utf-8").replace("</Relationships>", rel + "</Relationships>").encode("utf-8")
+            else:
+                files[srels_p] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                                  + rel + "</Relationships>").encode("utf-8")
+            if 'xmlns:r=' not in sxml.split(">", 2)[1] and 'xmlns:r=' not in sxml[:500]:
+                sxml = sxml.replace("<worksheet ", '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ', 1)
+            # <drawing> se place après pageMargins / pageSetup / headerFooter et avant legacyDrawing, tableParts, extLst
+            for before in ("<legacyDrawing", "<tableParts", "<extLst", "</worksheet>"):
+                if before in sxml:
+                    sxml = sxml.replace(before, '<drawing r:id="rIdBtn1"/>' + before, 1)
+                    break
+            files[sp] = sxml.encode("utf-8")
+    files["[Content_Types].xml"] = ct.encode("utf-8")
+    return files
 
 
 if __name__ == "__main__":

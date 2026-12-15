@@ -1,6 +1,6 @@
 # Flux Hebdo · classeur Excel + Power Query (V1)
 
-`Flux_Hebdo_PowerQuery.xlsx` est l'équivalent Excel de l'app, limité pour l'instant à :
+`Flux_Hebdo_PowerQuery.xlsm` (avec macros et boutons) est l'équivalent Excel de l'app ; `Flux_Hebdo_PowerQuery.xlsx` est la même chose sans macros. Le classeur est, limité pour l'instant à :
 
 - **VL06O** : avancement de la préparation (calcul SILO / picking identique à l'app) ;
 - **LIKP** : créneaux de chargement ;
@@ -10,17 +10,17 @@ Rapatriements, réceptions SST, navettes et verdict « réel » ne sont pas dans
 
 ## Démarrage
 
-1. Ouvrir le classeur et activer le contenu si Excel le demande.
+1. Ouvrir `Flux_Hebdo_PowerQuery.xlsm` et cliquer sur « Activer le contenu ». Si Excel bloque les macros d'un fichier téléchargé : clic droit sur le fichier > Propriétés > « Débloquer ».
 2. Feuille **Paramètres** : les dossiers SharePoint synchronisés sont déjà renseignés.
    - `MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\VL06O` : la dernière extraction est lue (date de modification) ;
    - `…\Flux_hebdo\LIKP` : toutes les extractions sont lues, la plus récente l'emporte.
    Ces chemins sont ajoutés à la « Racine des dossiers synchronisés » (`C:\Users\votre_nom\`), calculée automatiquement. Si un dossier est introuvable, collez son chemin complet depuis la barre d'adresse de l'Explorateur.
 3. **Données > Obtenir des données > Options de requête > Classeur actif > Confidentialité** : cocher « Ignorer les niveaux de confidentialité ».
-4. **Données > Actualiser tout**. Le bloc *État des sources* de la feuille Paramètres affiche le fichier lu, sa date, ou l'erreur.
+4. Bouton **« Tout actualiser »** du Tableau de bord (ou **Données > Actualiser tout**, Ctrl+Alt+F5). Le bloc *État des sources* de la feuille Paramètres affiche le fichier lu, sa date, ou l'erreur.
 
 **Base affrètement** : copier-coller depuis Access dans la feuille *Collage affrètement*. Le mode opératoire est en haut de la feuille :
 1. effacer l'ancien collage ;
-2. coller en A8 avec les en-têtes (les colonnes sont alors reconnues par leur nom, dans n'importe quel ordre).
+2. coller en A12 avec les en-têtes (ou bouton « Coller depuis Access et actualiser » du fichier .xlsm) (les colonnes sont alors reconnues par leur nom, dans n'importe quel ordre).
 
 ## Feuilles
 
@@ -51,3 +51,15 @@ Pour régénérer le classeur après une modification d'un `.pq` :
 ```bash
 python3 excel/build_excel.py
 ```
+
+## Macros (fichier .xlsm)
+
+| Bouton | Macro | Action |
+|---|---|---|
+| Tout actualiser (Tableau de bord, Planning du jour, Mode d'emploi) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source |
+| Coller depuis Access et actualiser (Collage affrètement) | `CollerAffretement` | Efface l'ancien collage, colle le presse-papiers en haut de la zone, puis lance `ToutActualiser` |
+| Effacer le collage (Collage affrètement) | `EffacerCollageAffretement` | Vide la zone de collage et remet les en-têtes de l'export complet |
+
+Le code est dans `vba/FluxHebdo.bas`. Pour l'importer à la main dans un autre classeur : Alt+F11, Fichier > Importer un fichier.
+
+Le projet `vba/vbaProject.bin` est régénéré par `vba/build_vba.sh` (SDK .NET 8, EPPlus 4.5.3.3 sous licence LGPL) après une modification du `.bas`.
