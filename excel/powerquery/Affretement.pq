@@ -1,5 +1,6 @@
-// Base affrètement : soit la base Access (paramètres « Base affrètement Access » et « Table ou requête Access »),
-// soit le collage dans le tableau « tAffretement » (feuille Collage affrètement).
+// Base affrètement : copier-coller de l'export Access dans la feuille « Collage affrètement » (plage nommée rAffretement).
+// Avec en-têtes : les colonnes sont reconnues par leur nom, dans n'importe quel ordre. Sans en-têtes : ordre de l'export complet.
+// La ligne de totaux et les lignes vides sont ignorées.
 let
     Spec = [
         date = {"Date enlevement", "Date enlèvement", "Date Enl", "Date"}, liv = {"Livraison", "Liv"}, client = {"CodeClient", "Client"},
@@ -9,12 +10,20 @@ let
         pal = {"Palettes"}, palEnt = {"NbPalettes_Ent"}, couches = {"NbCouches_Ent"}, cartDet = {"NbColis_Detail", "NbCartons_Detail"},
         cartPk = {"NbCartons_PK"}, comm = {"commentaires", "commentaire"}
     ],
-    CheminAccess = fxText(fxParam("Base affrètement Access (optionnel)")),
-    TableAccess = fxText(fxParam("Table ou requête Access")),
-    Source =
-        if CheminAccess = "" then Excel.CurrentWorkbook(){[Name = "tAffretement"]}[Content]
-        else Access.Database(File.Contents(CheminAccess)){[Schema = "", Item = TableAccess]}[Data],
-    Brut = fxPick({Table.ColumnNames(Source)} & List.Buffer(Table.ToRows(Source)), 0, Spec),
+    // ordre des colonnes de l'export complet, utilisé quand le collage n'a pas d'en-têtes
+    Ordre = {"affret", "Prep", "Code Depot", "Liv", "Date enlevement", "code transporteur", "Nom transporteur", "CodeClient",
+             "nom", "ville", "rue", "rue 4", "cp", "NbPalettes_Ent", "NbCouches_Ent", "NbColis_Detail", "NbCartons_PK",
+             "poids taxable", "Pds brut", "blocs", "Palettes", "commentaires"},
+    Plage = Excel.CurrentWorkbook(){[Name = "rAffretement"]}[Content],
+    Collees = List.Buffer(List.Select(Table.ToRows(Plage), (r) => List.AnyTrue(List.Transform(r, each fxText(_) <> "")))),
+    // ligne d'en-têtes : contient « Liv » ou « Livraison » et une colonne de date (on prend la dernière collée)
+    Entetes = List.Select(List.Positions(Collees), (i) =>
+        let n = List.Transform(Collees{i}, fxNorm)
+        in (List.Contains(n, "liv") or List.Contains(n, "livraison")) and List.AnyTrue(List.Transform(n, each Text.Contains(_, "date")))),
+    H = List.Last(Entetes, null),
+    Brut =
+        if H <> null then fxPick(Collees, H, Spec)
+        else fxPick({Ordre & List.Repeat({""}, 40)} & Collees, 0, Spec),
     Vrai = (v as any) as logical => List.Contains({"-1", "1", "oui", "vrai", "true", "x"}, Text.Lower(fxText(v))),
     Transp = Table.Buffer(Excel.CurrentWorkbook(){[Name = "tTransporteurs"]}[Content]),
     NomTransp = (code as text) as text =>

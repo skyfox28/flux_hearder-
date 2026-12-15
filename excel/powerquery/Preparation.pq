@@ -1,10 +1,10 @@
-// VL06O : un poste par ligne, avec le calcul de préparation du classeur Analyse_Activité_Préparation
+// VL06O (dernière extraction du dossier) : un poste par ligne, avec le calcul de préparation du classeur Analyse_Activité_Préparation
 //  - postes à Number of Packages = 0 exclus
 //  - Pal SILO = arrondi inférieur (colis ÷ UQ/PAL), Colis SILO = Pal SILO × UQ/PAL, Colis picking = reste
 //  - Hr SILO = Pal SILO ÷ cadence SILO ; Hr picking = colis picking ÷ cadence du circuit
 //  - Fait = statut global de prélèvement C, A faire = A ou B
 let
-    Chemin = fxText(fxParam("Fichier VL06O")),
+    Chemin = fxChemin(fxParam("Dossier ou fichier VL06O")),
     Spec = [
         dc = {"Date de chargement"}, dl = {"Date livraison de/à"}, mag = {"Magasin"}, prio = {"Priorité livraison"},
         itin = {"Itinéraire"}, sgp = {"Statut global prélèv"}, swm = {"Statut activité WM"},
@@ -16,7 +16,9 @@ let
         if Chemin = "" then #table(Record.FieldNames(Spec), {})
         else
             let
-                Classeur = Excel.Workbook(File.Contents(Chemin), null, true),
+                Fichiers = fxFichiers(Chemin),
+                Dernier = if Table.IsEmpty(Fichiers) then error ("VL06O : aucun fichier Excel dans " & Chemin) else Fichiers{0}[Content],
+                Classeur = Excel.Workbook(Dernier, null, true),
                 Feuille = Table.SelectRows(Classeur, each [Kind] = "Sheet"){0}[Data],
                 Lignes = List.Buffer(Table.ToRows(Feuille)),
                 H = List.First(List.Select(List.Positions(List.FirstN(Lignes, 50)), (i) =>

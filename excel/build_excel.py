@@ -47,6 +47,7 @@ fill_tot = PatternFill("solid", fgColor="F2F2F2")
 thin = Side(style="thin", color="D0D7E2")
 box = Border(left=thin, right=thin, top=thin, bottom=thin)
 
+ROOT_FORMULA = '=IFERROR(LEFT(INFO("directory"),FIND("|",SUBSTITUTE(INFO("directory"),"\\","|",3))),"C:\\Users\\VOTRE_NOM\\")'
 FMT = {"date": "dd/mm/yyyy", "datetime": "dd/mm/yyyy hh:mm", "int": "#,##0", "dec": "#,##0.00", "pct": "0%", "text": "@"}
 
 
@@ -61,10 +62,12 @@ def app_refs():
 
 # ---------------------------------------------------------------- requêtes M
 FUNCTIONS = ["fxParam", "fxText", "fxNum", "fxNorm", "fxCompact", "fxArt", "fxDate", "fxTime", "fxCol", "fxPick",
-             "fxMotCle", "fxListe"]
+             "fxMotCle", "fxListe", "fxChemin", "fxFichiers"]
 CONN_ONLY = ["Articles", "MLGT", "LIKP", "Affretement"]
-LOADED = ["Preparation", "Livraisons", "Planning"]          # chargées dans un tableau (même nom)
-LOAD_SHEET = {"Preparation": "Préparation", "Livraisons": "Livraisons", "Planning": "Planning"}
+LOADED = ["Preparation", "Livraisons", "Planning", "Sources"]          # chargées dans un tableau (même nom)
+SRC_ROW = 22          # ligne d'en-têtes du tableau Sources (feuille Paramètres)
+LOAD_SHEET = {"Preparation": "Préparation", "Livraisons": "Livraisons", "Planning": "Planning", "Sources": "Paramètres"}
+LOAD_AT = {"Sources": (SRC_ROW, 1)}  # Paramètres : Source (A), Chemin lu (B), Fichier lu (C), Modifié le (D), Nb fichiers (E), État (F)
 
 
 def read_pq(name):
@@ -110,7 +113,8 @@ def query_columns():
     prep = m_columns("Preparation", "Calc = Table.FromRecords")
     livr = m_columns("Livraisons", "Type = type table")
     plan = [("Clé", "text"), ("Rang", "number")] + m_columns("Planning", "T0 = Table.FromRecords")
-    return {"Preparation": prep, "Livraisons": livr, "Planning": plan}
+    src = m_columns("Sources", "Table.FromRecords(Lignes")
+    return {"Preparation": prep, "Livraisons": livr, "Planning": plan, "Sources": src}
 
 
 def fmt_for(col, typ):
@@ -179,6 +183,7 @@ def build():
     ws_dash = wb.create_sheet("Tableau de bord")
     ws_day = wb.create_sheet("Planning du jour")
     ws_par = wb.create_sheet("Paramètres")
+    ws_eq = wb.create_sheet("Équipes")
     ws_aff = wb.create_sheet("Collage affrètement")
     ws_likp = wb.create_sheet("Collage LIKP")
     ws_q = {q: wb.create_sheet(LOAD_SHEET[q]) for q in ["Livraisons", "Planning", "Preparation"]}
@@ -190,12 +195,11 @@ def build():
     ws = ws_par
     title(ws, "Paramètres", "Cellules jaunes à renseigner. Les chemins sont lus par Power Query : après une modification, Données > Actualiser tout.")
     params = [
-        ("Fichier VL06O", r"C:\Flux\VL06O.XLSX", "Extraction SAP VL06O (lue sur la première feuille). Chemin complet du fichier."),
-        ("Fichier LIKP (optionnel)", "", "Extraction LIKP avec en-têtes (VBELN, LDDAT, LDUHR). Vide = seulement le tableau de la feuille Collage LIKP."),
+        ("Racine des dossiers synchronisés", ROOT_FORMULA, "Dossier de votre profil Windows (C:\\Users\\votre_nom\\), calculé automatiquement. Remplacez-le si les chemins ci-dessous sont introuvables."),
+        ("Dossier ou fichier VL06O", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\VL06O", "Dossier SharePoint synchronisé : la dernière extraction (date de modification) est lue. Chemin relatif à la racine ci-dessus, ou chemin complet (C:\\…), ou un fichier précis."),
+        ("Dossier ou fichier LIKP", r"MC CORMICK & COMPANY INC\WeDeliver - Documents\101_Sandbox GP\Flux_hebdo\LIKP", "Toutes les extractions du dossier sont lues et se complètent ; la plus récente l'emporte. Vide = seulement la feuille Collage LIKP."),
         ("Fichier Article (optionnel)", "", "FichierArticle.XLSX. Vide = référentiel intégré (feuille Réf Articles)."),
         ("Fichier MLGT (optionnel)", "", "MLGT.XLSX (MATNR, LGPLA). Vide = référentiel intégré (feuille Réf MLGT)."),
-        ("Base affrètement Access (optionnel)", "", "Chemin de la base .accdb / .mdb. Vide = tableau collé dans la feuille Collage affrètement."),
-        ("Table ou requête Access", "", "Nom de la table ou de la requête Access qui donne l'export (affret, Prep, Code Depot, Liv, …)."),
         ("Site des départs directs", "Compans", "Livraisons des codes dépôt / clients de la feuille Listes : listées à part, hors totaux."),
         ("Cadence SILO (pal/h)", 18, "Hr SILO = Pal SILO ÷ cadence."),
         ("Cadence picking Entrepôt, GMS, Allotie, Interco (colis/h)", 400, "Hr picking = colis picking ÷ cadence du circuit."),
@@ -208,11 +212,13 @@ def build():
         ("Capacité quai expédition (blocs / jour)", 450, "Blocs (places au sol) au quai d'expédition, comparés aux blocs prévus par l'affrètement."),
     ]
     r0 = 4
-    header_row(ws, r0, 1, ["Paramètre", "Valeur", "Aide"], [52, 34, 90])
+    header_row(ws, r0, 1, ["Paramètre", "Valeur", "Aide"], [44, 60, 70])
+    ws.cell(row=SRC_ROW - 1, column=1, value="État des sources (mis à jour par Données > Actualiser tout)").font = f_sec
+    ws.column_dimensions["D"].width = 17; ws.column_dimensions["E"].width = 11; ws.column_dimensions["F"].width = 60
     for i, (k, v, h) in enumerate(params, start=1):
         ws.cell(row=r0 + i, column=1, value=k).font = f_b
         c = ws.cell(row=r0 + i, column=2, value=v); c.font, c.fill = f_input, fill_in
-        if isinstance(v, str):
+        if isinstance(v, str) and not v.startswith("="):
             c.number_format = "@"
         ws.cell(row=r0 + i, column=3, value=h).font = f_sub
     add_table(ws, "tParam", f"A{r0}:C{r0 + len(params)}")
@@ -221,8 +227,15 @@ def build():
     dv = DataValidation(type="list", formula1='"début,fin"', allow_blank=False)
     ws.add_data_validation(dv); dv.add(f"B{prow['Échéance calée sur (début / fin du créneau)']}")
 
+    assert r0 + len(params) < SRC_ROW - 2
+    ws.freeze_panes = "A5"
+
     # équipes et jours (utilisés par les formules du tableau de bord)
-    r = r0 + len(params) + 3
+    ws = ws_eq
+    title(ws, "Équipes, capacités et jours travaillés", "Cellules jaunes modifiables. Utilisées par le tableau de bord (pas besoin d'actualiser).")
+    for col_, w_ in zip("ABCDEF", [36, 12, 12, 12, 12, 14]):
+        ws.column_dimensions[col_].width = w_
+    r = 5
     ws.cell(row=r - 1, column=1, value="Équipes de picking (préparateurs)").font = f_sec
     eq_head = ["Équipe", "Début", "Fin", "Personnes", "Durée (h)", "Heures / jour"]
     def teams(r, name, rows):
@@ -246,9 +259,9 @@ def build():
     ws.cell(row=rs + 1, column=2, value=f"=SUM(D{a}:D{b})").font = f_b
     ws.cell(row=rs + 2, column=1, value="Durée moyenne d'un poste (h)").font = f_b
     c = ws.cell(row=rs + 2, column=2, value=f"=IF(B{rs + 1}>0,B{rs}/B{rs + 1},7.5)"); c.number_format = "0.0"; c.font = f_b
-    dname(wb, "pCapaPick", f"'Paramètres'!$B${rs}")
-    dname(wb, "pNbPrep", f"'Paramètres'!$B${rs + 1}")
-    dname(wb, "pHPoste", f"'Paramètres'!$B${rs + 2}")
+    dname(wb, "pCapaPick", f"'Équipes'!$B${rs}")
+    dname(wb, "pNbPrep", f"'Équipes'!$B${rs + 1}")
+    dname(wb, "pHPoste", f"'Équipes'!$B${rs + 2}")
 
     r = rs + 5
     ws.cell(row=r - 1, column=1, value="Équipes SILO (caristes)").font = f_sec
@@ -256,7 +269,7 @@ def build():
     rs2 = b + 2
     ws.cell(row=rs2, column=1, value="Capacité SILO (h / jour travaillé)").font = f_bold
     c = ws.cell(row=rs2, column=2, value=f"=SUM(F{a}:F{b})"); c.number_format = "0.0"; c.font = f_bold
-    dname(wb, "pCapaSilo", f"'Paramètres'!$B${rs2}")
+    dname(wb, "pCapaSilo", f"'Équipes'!$B${rs2}")
 
     r = rs2 + 3
     ws.cell(row=r - 1, column=1, value="Jours travaillés (1 = oui, 0 = non)").font = f_sec
@@ -265,20 +278,40 @@ def build():
         ws.cell(row=r + i, column=1, value=j).font = f_b
         c = ws.cell(row=r + i, column=2, value=t); c.font, c.fill = f_input, fill_in
     add_table(ws, "tJours", f"A{r}:B{r + 7}")
-    dname(wb, "pJours", f"'Paramètres'!$B${r + 1}:$B${r + 7}")
-    ws.freeze_panes = "A5"
+    dname(wb, "pJours", f"'Équipes'!$B${r + 1}:$B${r + 7}")
 
-    # ---------------- Collage affrètement
+    # ---------------- Collage affrètement (plage libre nommée rAffretement : avec ou sans en-têtes, colonnes dans n'importe quel ordre)
     ws = ws_aff
-    title(ws, "Collage de la base affrètement",
-          "Collez les lignes de l'export Access à partir de la cellule A5 (sans les en-têtes, ou avec : la ligne d'en-têtes collée est ignorée). Le tableau s'agrandit tout seul.")
-    ws["A3"] = "Colonnes attendues, dans cet ordre (export complet). Inutile si le paramètre « Base affrètement Access » est renseigné."; ws["A3"].font = f_sub
+    title(ws, "Collage de la base affrètement")
+    AFF_H, AFF_N, AFF_W = 8, 3000, 30            # ligne des en-têtes, lignes de données, colonnes de la plage
+    steps = [
+        ("1.", "Dans Access, ouvrez l'export de la base affrètement, cliquez sur le coin en haut à gauche de la feuille de données (tout sélectionner), puis Ctrl+C."),
+        ("2.", f"Ici, effacez l'ancien collage : cliquez sur la cellule A{AFF_H}, Ctrl+Maj+Fin, puis Suppr."),
+        ("3.", f"Cliquez sur la cellule A{AFF_H} et Ctrl+V. Les en-têtes d'Access sont collés avec les données : les colonnes sont reconnues par leur nom, dans n'importe quel ordre."),
+        ("4.", "Données > Actualiser tout. Le nombre de livraisons reconnues s'affiche ci-contre (et dans Paramètres > État des sources)."),
+    ]
+    for i, (n_, t_) in enumerate(steps):
+        ws.cell(row=2 + i, column=1, value=n_).font = f_bold
+        c = ws.cell(row=2 + i, column=2, value=t_); c.font = f_b
+    ws.cell(row=6, column=2, value=f"Sans en-têtes : collez en A{AFF_H + 1}, colonnes dans l'ordre de la ligne {AFF_H} (export complet). La ligne de totaux et les lignes vides sont ignorées. Plage lue : A{AFF_H}:{get_column_letter(AFF_W)}{AFF_H + AFF_N}.").font = f_sub
+    ws["L2"] = "Lignes collées"; ws["L2"].font = f_b
+    ws["N2"] = f"=MAX(0,COUNTA(A{AFF_H}:A{AFF_H + AFF_N})-1)"; ws["N2"].font = f_bold
+    ws["L3"] = "Livraisons reconnues"; ws["L3"].font = f_b
+    ws["N3"] = '=IFERROR(INDEX(\'Paramètres\'!$F:$F,MATCH("Affrètement (collage)",\'Paramètres\'!$A:$A,0)),"Actualiser")'; ws["N3"].font = f_bold
+    ws["L4"] = "(après Données > Actualiser tout)"; ws["L4"].font = f_sub
     aff_cols = ["affret", "Prep", "Code Depot", "Liv", "Date enlevement", "code transporteur", "Nom transporteur", "CodeClient",
                 "nom", "ville", "rue", "rue 4", "cp", "NbPalettes_Ent", "NbCouches_Ent", "NbColis_Detail", "NbCartons_PK",
                 "poids taxable", "Pds brut", "blocs", "Palettes", "commentaires"]
-    widths = [8, 7, 10, 13, 14, 10, 24, 11, 30, 18, 24, 16, 8, 10, 10, 10, 10, 10, 10, 8, 9, 40]
-    data_table(ws, "tAffretement", 4, 1, aff_cols, None, widths, fmts={4: FMT["date"]})
-    ws.freeze_panes = "A5"
+    widths = [8, 9, 10, 13, 14, 10, 24, 11, 30, 18, 24, 16, 8, 10, 10, 10, 10, 10, 10, 8, 9, 40]
+    header_row(ws, AFF_H, 1, aff_cols, widths)
+    ws.column_dimensions["B"].width = 9
+    for cc in range(1, AFF_W + 1):
+        ws.cell(row=AFF_H - 1, column=cc).fill = fill_in
+    ws.cell(row=AFF_H - 1, column=1, value=f"▼ Collez en A{AFF_H} (avec les en-têtes) ▼").font = Font(name=FONT, bold=True, color="9C5700")
+    for rr in range(AFF_H + 1, AFF_H + 51):
+        ws.cell(row=rr, column=5).number_format = FMT["date"]
+    dname(wb, "rAffretement", f"'Collage affrètement'!$A${AFF_H}:${get_column_letter(AFF_W)}${AFF_H + AFF_N}")
+    ws.freeze_panes = f"A{AFF_H + 1}"
 
     # ---------------- Collage LIKP
     ws = ws_likp
@@ -318,21 +351,24 @@ def build():
 
     # ---------------- Tableaux chargés par Power Query
     qinfo = {}
-    for q in ["Livraisons", "Planning", "Preparation"]:
-        ws = ws_q[q]
+    for q in LOADED:
+        ws = ws_q[q] if q in ws_q else ws_par
         cols = qcols[q]
-        for i, (cn, ct) in enumerate(cols, start=1):
-            c = ws.cell(row=1, column=i, value=cn)
+        r1, c1 = LOAD_AT.get(q, (1, 1))
+        for i, (cn, ct) in enumerate(cols, start=c1):
+            c = ws.cell(row=r1, column=i, value=cn)
             c.font = f_bold
             f = fmt_for(cn, ct)
             if f:
-                ws.cell(row=2, column=i).number_format = f
-            ws.column_dimensions[get_column_letter(i)].width = max(10, min(28, len(cn) + 3))
+                ws.cell(row=r1 + 1, column=i).number_format = f
+            if q != "Sources":
+                ws.column_dimensions[get_column_letter(i)].width = max(10, min(28, len(cn) + 3))
         if q == "Planning":
             ws.column_dimensions[get_column_letter(len(cols))].width = 60
-        ref_ = f"A1:{get_column_letter(len(cols))}2"
+        ref_ = f"{get_column_letter(c1)}{r1}:{get_column_letter(c1 + len(cols) - 1)}{r1 + 1}"
         add_table(ws, q, ref_, "TableStyleMedium2")
-        ws.freeze_panes = "B2" if q != "Planning" else "D2"
+        if q != "Sources":
+            ws.freeze_panes = "B2" if q != "Planning" else "D2"
         qinfo[q] = {"sheet": LOAD_SHEET[q], "cols": [c for c, _ in cols], "ref": ref_}
 
     # noms de colonnes (plages entières : insensibles au nombre de lignes chargées)
@@ -366,6 +402,18 @@ def build():
     ws["I4"] = "Postes sans fiche article :"; ws["I4"].font = f_b
     ws["K4"] = "=SUM(L_Postes_sans_fiche_article)"; ws["K4"].font = f_bold
     ws["I5"] = "(non comptés en SILO ni en picking)"; ws["I5"].font = f_sub
+
+    # état des sources (tableau Sources de la feuille Paramètres)
+    def src(col, name):
+        x = f'INDEX(\'Paramètres\'!${col}:${col},MATCH("{name}",\'Paramètres\'!$A:$A,0))'
+        return f'=IFERROR(IF({x}&""="","",{x}),"")'
+    for rr, name in ((9, "VL06O"), (10, "LIKP")):
+        ws[f"B{rr}"] = f"{name} lue"; ws[f"B{rr}"].font = f_b
+        ws[f"C{rr}"] = src("C", name); ws[f"C{rr}"].font = f_bold
+        ws[f"F{rr}"] = "modifiée le"; ws[f"F{rr}"].font = f_sub
+        ws[f"G{rr}"] = src("D", name); ws[f"G{rr}"].number_format = "dd/mm/yyyy hh:mm"; ws[f"G{rr}"].font = f_b
+        ws[f"I{rr}"] = src("F", name); ws[f"I{rr}"].font = f_sub
+    ws["B9"].comment = Comment("Fichier lu lors du dernier « Actualiser tout ». Détail et erreurs éventuelles : feuille Paramètres, État des sources.", "Flux Hebdo")
 
     # tuiles
     tiles = [("B", "Livraisons à charger"), ("D", "Prêtes"), ("F", "Hr SILO à faire"), ("H", "Hr picking à faire"), ("J", "Blocs prévus")]
@@ -557,13 +605,14 @@ def build():
     lines = [
         ("Première utilisation", None),
         ("1.", "Ouvrez le classeur, puis cliquez sur « Activer le contenu » si Excel le demande (connexions de données)."),
-        ("2.", "Feuille Paramètres : renseignez le chemin complet de l'extraction VL06O (et, si vous les avez, LIKP, Fichier Article, MLGT, base Access)."),
+        ("2.", "Feuille Paramètres : les dossiers VL06O et LIKP (SharePoint synchronisé, « Flux_hebdo ») sont déjà renseignés. Vérifiez la « Racine des dossiers synchronisés » (C:\\Users\\votre_nom\\) : elle est calculée automatiquement."),
         ("3.", "Données > Obtenir des données > Options de requête > Classeur actif > Confidentialité : cochez « Ignorer les niveaux de confidentialité ». Sans ce réglage, Excel peut afficher « Formula.Firewall … reconstruisez cette combinaison de données »."),
         ("4.", "Données > Actualiser tout. Les feuilles Livraisons, Planning et Préparation se remplissent, puis le Tableau de bord et le Planning du jour."),
+        ("5.", "Paramètres > État des sources : fichier lu et date, ou message d'erreur (dossier introuvable, aucun fichier…). Si un dossier est introuvable, collez son chemin complet depuis l'Explorateur Windows (barre d'adresse)."),
         ("Chaque jour", None),
-        ("•", "Nouvelle extraction VL06O : enregistrez-la au même emplacement (même nom), puis Données > Actualiser tout."),
-        ("•", "Base affrètement : collez les lignes de l'export Access dans la feuille Collage affrètement (cellule A5), ou renseignez la base Access dans Paramètres."),
-        ("•", "LIKP : fichier dans Paramètres, ou collage dans la feuille Collage LIKP (prioritaire). On y saisit aussi l'heure d'une livraison sans créneau."),
+        ("•", "VL06O : déposez la nouvelle extraction dans le dossier VL06O ; la plus récente (date de modification) est lue. Puis Données > Actualiser tout."),
+        ("•", "LIKP : déposez les extractions dans le dossier LIKP ; elles se complètent, la plus récente l'emporte. La feuille Collage LIKP sert à saisir l'heure d'une livraison sans créneau (prioritaire)."),
+        ("•", "Base affrètement : copier-coller de l'export Access dans la feuille Collage affrètement (mode opératoire en haut de la feuille)."),
         ("•", "Tableau de bord : changez la date en C4 pour une autre semaine. Planning du jour : changez la date en C4."),
         ("Méthode de calcul (identique à l'app et au classeur Analyse_Activité_Préparation)", None),
         ("•", "Postes VL06O à Number of Packages = 0 exclus. UQ/PAL vient du Fichier Article (UQA = PAL, hors ROH et ZNVM), codes comparés sans zéros de tête."),
@@ -580,11 +629,11 @@ def build():
         ("Livraisons", "Détail par livraison (tableau Power Query) : filtrez par date, créneau, statut, transporteur…"),
         ("Planning", "Tous les créneaux de chargement (tableau Power Query)."),
         ("Préparation", "Tous les postes VL06O avec le calcul SILO / picking (tableau Power Query)."),
-        ("Paramètres, Listes", "Chemins des fichiers, cadences, équipes, jours travaillés, capacité du quai, mots-clés interco, départs directs, créneaux fixes, transporteurs."),
+        ("Paramètres, Équipes, Listes", "Dossiers des extractions et état des sources, cadences, équipes, jours travaillés, capacité du quai, mots-clés interco, départs directs, créneaux fixes, transporteurs."),
         ("Réf Articles, Réf MLGT", f"Référentiels intégrés (Fichier Article du {ref['date']}), utilisés tant qu'aucun fichier n'est indiqué dans Paramètres."),
         ("Si les requêtes n'apparaissent pas", None),
         ("•", "Les requêtes sont intégrées au fichier (Données > Requêtes et connexions). Si Excel les a supprimées à l'ouverture, recréez-les : Données > Obtenir des données > Autres sources > Requête vide > Éditeur avancé, collez le code du fichier .pq du même nom (dossier excel/powerquery), puis nommez la requête comme le fichier."),
-        ("•", "Créez d'abord les fonctions fx…, puis Articles, MLGT, LIKP, Affretement (Fermer et charger dans > Connexion uniquement), puis Preparation, Livraisons et Planning (chargées dans un tableau, en A1 de la feuille du même nom, à la place du tableau vide existant)."),
+        ("•", "Créez d'abord les fonctions fx…, puis Articles, MLGT, LIKP, Affretement (Fermer et charger dans > Connexion uniquement), puis Preparation, Livraisons et Planning (chargées dans un tableau, en A1 de la feuille du même nom, à la place du tableau vide existant) et Sources (tableau « État des sources » de la feuille Paramètres, à la place du tableau vide)."),
         ("Pas encore dans cette version", None),
         ("•", "Rapatriements, réceptions SST et navettes ; verdict « réel » (la journée passe-t-elle ?) et fin estimée par créneau ; rendement réel entre deux extractions."),
     ]
@@ -716,7 +765,8 @@ def inject(tmp, qinfo):
                      f'<dbPr connection="Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location={q};Extended Properties=&quot;&quot;" command="SELECT * FROM [{q}]"/></connection>')
         sh = qinfo[q]["sheet"]
         a, b = qinfo[q]["ref"].split(":")
-        absref = f"'{sh}'!${re.match(r'[A-Z]+', a).group()}$1:${re.match(r'[A-Z]+', b).group()}$2"
+        ma, mb = re.match(r"([A-Z]+)(\d+)", a), re.match(r"([A-Z]+)(\d+)", b)
+        absref = f"'{sh}'!${ma.group(1)}${ma.group(2)}:${mb.group(1)}${mb.group(2)}"
         defnames.append(f'<definedName name="ExternalData_{k}" localSheetId="{sheet_index[sh]}" hidden="1">{absref}</definedName>')
 
     files["xl/connections.xml"] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<connections xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'

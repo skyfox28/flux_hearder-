@@ -1,5 +1,6 @@
 // LIKP : date et heure de chargement par livraison.
-// Sources cumulées : le tableau « tLIKP » (feuille Collage LIKP, prioritaire) puis le fichier du paramètre « Fichier LIKP ».
+// Sources cumulées : le tableau « tLIKP » (feuille Collage LIKP, prioritaire), puis toutes les extractions
+// du dossier « Dossier ou fichier LIKP », de la plus récente à la plus ancienne.
 // Colonnes reconnues : VBELN / Livraison, LDDAT / Date de chargement, LDUHR / Heure de chargement (à défaut KODAT / KOUHR).
 let
     Spec = [
@@ -27,18 +28,22 @@ let
             TL = Excel.CurrentWorkbook(){[Name = "tLIKP"]}[Content]
         in
             fxPick({Table.ColumnNames(TL)} & List.Buffer(Table.ToRows(TL)), 0, Spec),
-    Chemin = fxText(fxParam("Fichier LIKP (optionnel)")),
+    Chemin = fxChemin(fxParam("Dossier ou fichier LIKP")),
+    LireFichier = (contenu as binary) as table =>
+        let
+            Classeur = Excel.Workbook(contenu, null, true),
+            Feuille = Table.SelectRows(Classeur, each [Kind] = "Sheet"){0}[Data],
+            LignesF = List.Buffer(Table.ToRows(Feuille)),
+            H = List.First(List.Select(List.Positions(List.FirstN(LignesF, 10)), (i) =>
+                List.ContainsAny(List.Transform(LignesF{i}, fxNorm), {"vbeln", "livraison", "delivery"})), null)
+        in
+            if H = null then #table(Record.FieldNames(Spec), {}) else fxPick(LignesF, H, Spec),
+    // toutes les extractions du dossier, la plus récente d'abord (elle l'emporte en cas de doublon) ;
+    // un fichier illisible est ignoré
     Fichier =
         if Chemin = "" then #table(Record.FieldNames(Spec), {})
-        else
-            let
-                Classeur = Excel.Workbook(File.Contents(Chemin), null, true),
-                Feuille = Table.SelectRows(Classeur, each [Kind] = "Sheet"){0}[Data],
-                LignesF = List.Buffer(Table.ToRows(Feuille)),
-                H = List.First(List.Select(List.Positions(List.FirstN(LignesF, 10)), (i) =>
-                    List.ContainsAny(List.Transform(LignesF{i}, fxNorm), {"vbeln", "livraison", "delivery"})), null)
-            in
-                if H = null then error "LIKP : en-tête « VBELN » ou « Livraison » introuvable dans les 10 premières lignes." else fxPick(LignesF, H, Spec),
+        else Table.Combine({#table(Record.FieldNames(Spec), {})} & List.Transform(fxFichiers(Chemin)[Content], (c) =>
+            try LireFichier(c) otherwise #table(Record.FieldNames(Spec), {}))),
     Tout = Table.Combine({Tableau, Fichier}),
     Lignes = List.Transform(Table.ToRecords(Tout), (r) =>
         let
