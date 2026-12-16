@@ -190,3 +190,35 @@ Private Function EtatSources() As String
     Next r
     EtatSources = s
 End Function
+
+' ---------------------------------------------------------------- filtres circuit (boutons du tableau de bord)
+' Une case cochée = "Oui" en AY14 (Entrepot), AY15 (MDD) ou AY16 (Export). Sans case cochée, la liste Circuit (J1) s'applique.
+Public Sub FiltreEntrepot()
+    BasculerFiltre "Entrepot", 14
+End Sub
+
+Public Sub FiltreMDD()
+    BasculerFiltre "MDD", 15
+End Sub
+
+Public Sub FiltreExport()
+    BasculerFiltre "Export", 16
+End Sub
+
+Private Sub BasculerFiltre(ByVal circuit As String, ByVal ligne As Long)
+    Dim ws As Worksheet, coche As Boolean
+    Set ws = ThisWorkbook.Worksheets("Tableau de bord")
+    coche = (ws.Cells(ligne, 51).Value <> "Oui")
+    ws.Cells(ligne, 51).Value = IIf(coche, "Oui", "")
+    AfficherFiltre ws, circuit, coche
+    If Application.Calculation = xlCalculationManual Then Application.Calculate
+End Sub
+
+Private Sub AfficherFiltre(ByVal ws As Worksheet, ByVal circuit As String, ByVal coche As Boolean)
+    On Error Resume Next
+    With ws.Shapes("Filtre " & circuit)
+        .Fill.ForeColor.RGB = IIf(coche, RGB(47, 93, 138), RGB(220, 230, 241))
+        .TextFrame2.TextRange.Text = IIf(coche, ChrW(9745), ChrW(9744)) & " " & circuit
+        .TextFrame2.TextRange.Font.Fill.ForeColor.RGB = IIf(coche, RGB(255, 255, 255), RGB(31, 58, 95))
+    End With
+End Sub

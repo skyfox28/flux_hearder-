@@ -505,7 +505,7 @@ def build():
     ws["C4"] = "='Tableau de bord'!$F$1"; ws["C4"].number_format = "dd/mm/yyyy"; ws["C4"].font = f_bold
     ws["D4"] = '="Sem. "&WEEKNUM(C4,21)'; ws["D4"].font = f_bold
     ws["E4"] = "Circuit"; ws["E4"].font = lab_font; ws["E4"].alignment = Alignment(horizontal="right")
-    ws["F4"] = "='Tableau de bord'!$J$1"; ws["F4"].font = f_bold
+    ws["F4"] = '=IF(fCircuitTexte="","Tous",fCircuitTexte)'; ws["F4"].font = f_bold
     D0 = 7                      # ligne des en-têtes de jours
     days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
     DC = [get_column_letter(3 + i) for i in range(7)]   # C..I
@@ -676,8 +676,24 @@ def build():
     ws.add_data_validation(dvw); dvw.add("F1")
     dvc = DataValidation(type="list", formula1=f'"{",".join(CIRCUITS)}"', allow_blank=False)
     dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("J1")
-    ws["AZ12"] = '=IF(J1="Tous","<>(tous)",J1)'      # critère COUNTIFS/SUMIFS du circuit
-    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$12")
+    # filtres cochés (boutons Entrepot / MDD / Export) : AY14:AY16 = "Oui" ; sans case cochée, la liste Circuit (J1) s'applique
+    FILTRES = ["Entrepot", "MDD", "Export"]
+    nb_coche = 'COUNTIF($AY$14:$AY$16,"Oui")'
+    for k, c_ in enumerate(FILTRES):
+        r_ = 14 + k
+        ws.cell(r_, 51, "")
+        if k == 0:
+            ws.cell(r_, 52, f'=IF({nb_coche}=0,IF($J$1="Tous","<>(tous)",$J$1),IF($AY${r_}="Oui","{c_}","(aucun)"))')
+        else:
+            ws.cell(r_, 52, f'=IF($AY${r_}="Oui","{c_}","(aucun)")')
+    ws["AZ18"] = (f'=IF({nb_coche}=0,IF($J$1="Tous","",$J$1),MID(' +
+                  "&".join(f'IF($AY${14 + k}="Oui"," + {c_}","")' for k, c_ in enumerate(FILTRES)) + ',4,99))')
+    ws.column_dimensions["AY"].hidden = True
+    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$14:$AZ$16")
+    dname(wb, "fCircuitTexte", "'Tableau de bord'!$AZ$18")
+    ws.row_dimensions[3].height = 26
+    ws["E3"] = "Filtres"; ws["E3"].font = lab_font; ws["E3"].alignment = Alignment(horizontal="right", vertical="center")
+    ws.conditional_formatting.add("J1", FormulaRule(formula=[f"{nb_coche}>0"], font=Font(color="A6A6A6")))
     W = lambda key: f"{DS}${WK}${rowof[key]}"          # total semaine d'une ligne du détail
 
     # ---- 5 tuiles : titre, valeur, barre, détail
@@ -685,7 +701,7 @@ def build():
     tile_fill = PatternFill("solid", fgColor=CLAIR)
     edge = Side(style="medium", color="FFFFFF")
     tiles = [
-        ("B", "C", '="LIVRAISONS PRÊTES"&IF($J$1="Tous",""," · "&UPPER($J$1))',
+        ("B", "C", '="LIVRAISONS PRÊTES"&IF(fCircuitTexte="",""," · "&UPPER(fCircuitTexte))',
          f'=IF({W("liv")}>0,{W("pretes")}/{W("liv")},"–")', FMT["pct"], "self",
          f'={W("pretes")}&" / "&{W("liv")}&" · "&{W("noncom")}&" non commencées"', None, None),
         ("E", "G", "PICKING À FAIRE", f'={W("hpr")}', '0.0 "h"', W("tp"),
@@ -741,11 +757,17 @@ def build():
     mid = Font(name=FONT, size=16, bold=True, color=NAVY)
     ws.cell(AY, 2, "Aujourd'hui").font = h2
     c = ws.cell(AY, 3, "=TODAY()"); c.number_format = "dddd dd/mm"; c.font = h2; c.alignment = Alignment(horizontal="right")
+    def tday_k(k):
+        return f'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,INDEX(fCircuit,{k})'
+    prochaine = ("=MIN(" + ",".join(
+        f'IFERROR(1/(1/_xlfn.MINIFS(L_Echeance_prepa,{tday_k(k)},{pas_pret},L_Echeance_prepa,">="&NOW())),9E+99)' for k in (1, 2, 3)) + ")")
+    ws["AZ20"] = prochaine; ws["AZ20"].number_format = "dd/mm hh:mm"       # prochaine échéance (9E+99 = aucune)
+    prochaine = '=IF(N($AZ$20)>=9E+99,"–",$AZ$20)'
     blocs_auj = [
         (AY + 1, "Fin picking estimée", "Fin SILO estimée"),
         (AY + 2, "=IF(ISNUMBER(pFinPick),IF(INT(pFinPick)=TODAY(),MOD(pFinPick,1),pFinPick),pFinPick)", "=IF(ISNUMBER(pFinSilo),IF(INT(pFinSilo)=TODAY(),MOD(pFinSilo,1),pFinSilo),pFinSilo)", "[<1]hh:mm;ddd hh:mm", big, 30),
         (AY + 3, "Livraisons à charger", "Prochaine échéance"),
-        (AY + 4, f"=COUNTIFS({tday})", f'=IFERROR(1/(1/_xlfn.MINIFS(L_Echeance_prepa,{tday},{pas_pret},L_Echeance_prepa,">="&NOW())),"–")', None, mid, 22),
+        (AY + 4, f"=COUNTIFS({tday})", prochaine, None, mid, 22),
         (AY + 5, "dont pas encore prêtes", "Heures à faire pick | SILO"),
         (AY + 6, f"=COUNTIFS({tday},{pas_pret})", f'=FIXED(SUMIFS(L_Hr_picking_a_faire,{tday}),1)&" | "&FIXED(SUMIFS(L_Hr_SILO_a_faire,{tday}),1)', None, mid, 22),
         (AY + 7, "Colis picking à faire", "Palettes SILO à faire"),
@@ -1077,6 +1099,28 @@ def build():
     # feuilles retirées : le mode d'emploi (voir excel/README.md) et le collage LIKP (lecture du dossier SharePoint)
     wb.remove(ws_help); wb.remove(ws_likp)
 
+    def sur_circuits(f):
+        out, i = "", 0
+        while True:
+            m = re.search(r"(?<![A-Z_.])(COUNTIFS|SUMIFS)\(", f[i:])
+            if not m:
+                return out + f[i:]
+            a0 = i + m.start(); p = i + m.end(); depth = 1; q = False
+            while depth:
+                ch = f[p]
+                if ch == '"':
+                    q = not q
+                elif not q:
+                    depth += {"(": 1, ")": -1}.get(ch, 0)
+                p += 1
+            call = f[a0:p]
+            out += f[i:a0] + (f"SUMPRODUCT({call})" if "L_Circuit,fCircuit" in call else call)
+            i = p
+    for w_ in (ws_dash, ws_det):
+        for row_ in w_.iter_rows():
+            for c_ in row_:
+                if isinstance(c_.value, str) and c_.value.startswith("=") and "L_Circuit,fCircuit" in c_.value:
+                    c_.value = sur_circuits(c_.value)
     wb.code_name = "ThisWorkbook"
     nvba = int(open(os.path.join(HERE, "vba", "vbaProject.sheets")).read())
     assert nvba == len(wb.worksheets), f"vbaProject.bin prévu pour {nvba} feuilles : lancez excel/vba/build_vba.sh {len(wb.worksheets)}"
@@ -1237,7 +1281,10 @@ def write_zip(path, files):
 # ---------------------------------------------------------------- macros et boutons (.xlsm)
 BUTTONS = {
     # feuille : [(macro, texte, (col0, ligne0, col1, ligne1) en index 0, couleur)]
-    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (14, 0, 17, 1), "2F5D8A")],
+    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (14, 0, 17, 1), "2F5D8A"),
+                        ("FiltreEntrepot", "☐ Entrepot", (5, 2, 7, 3), "DCE6F1", "Filtre Entrepot", "1F3A5F"),
+                        ("FiltreMDD", "☐ MDD", (7, 2, 9, 3), "DCE6F1", "Filtre MDD", "1F3A5F"),
+                        ("FiltreExport", "☐ Export", (9, 2, 13, 3), "DCE6F1", "Filtre Export", "1F3A5F")],
     "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (41, 0, 43, 1), "2F5D8A")],
     "Collage affrètement": [("CollerAffretement", "▶  Coller depuis Access et actualiser", (0, 1, 5, 4), "2F5D8A"),
                             ("EffacerCollageAffretement", "Effacer le collage", (5, 1, 7, 4), "8A8F98")],
@@ -1259,14 +1306,14 @@ def sheet_paths(files):
     return out
 
 
-def shape_xml(idx, macro, text, pos, color):
+def shape_xml(idx, macro, text, pos, color, name=None, text_color="FFFFFF"):
     c0, r0, c1, r1 = pos
     return (f'<xdr:twoCellAnchor editAs="absolute"><xdr:from><xdr:col>{c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
             f'<xdr:to><xdr:col>{c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
-            f'<xdr:sp macro="[0]!{macro}" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{idx}" name="Bouton {xml_attr(macro)} {idx}" descr="{xml_attr(text)}"/><xdr:cNvSpPr/></xdr:nvSpPr>'
+            f'<xdr:sp macro="[0]!{macro}" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{idx}" name="{xml_attr(name or f'Bouton {macro} {idx}')}" descr="{xml_attr(text)}"/><xdr:cNvSpPr/></xdr:nvSpPr>'
             f'<xdr:spPr><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:ln><a:noFill/></a:ln></xdr:spPr>'
             f'<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="72000" rIns="72000" rtlCol="0" anchor="ctr"/><a:lstStyle/>'
-            f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="fr-FR" sz="1100" b="1"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr>'
+            f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="fr-FR" sz="1100" b="1"><a:solidFill><a:srgbClr val="{text_color}"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr>'
             f'<a:t>{xml_attr(text)}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData fPrintsWithSheet="0"/></xdr:twoCellAnchor>')
 
 
