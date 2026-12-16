@@ -689,9 +689,9 @@ def build():
          f'=IF({W("liv")}>0,{W("pretes")}/{W("liv")},"–")', FMT["pct"], "self",
          f'={W("pretes")}&" / "&{W("liv")}&" · "&{W("noncom")}&" non commencées"', None, None),
         ("E", "G", "PICKING À FAIRE", f'={W("hpr")}', '0.0 "h"', W("tp"),
-         f'=IF(ISNUMBER({W("tp")}),FIXED({W("tp")}*100,0)&" % de la capacité semaine","Pas de capacité")', W("tp"), None),
+         f'=FIXED({W("cpr")},0)&" colis à faire · "&IF(ISNUMBER({W("tp")}),FIXED({W("tp")}*100,0)&" % de la capacité","pas de capacité")', W("tp"), None),
         ("H", "M", "SILO À FAIRE", f'={W("hsr")}', '0.0 "h"', W("ts"),
-         f'=IF(ISNUMBER({W("ts")}),FIXED({W("ts")}*100,0)&" % de la capacité semaine","Pas de capacité")', W("ts"), None),
+         f'=FIXED({W("palr")},0)&" palettes à faire · "&IF(ISNUMBER({W("ts")}),FIXED({W("ts")}*100,0)&" % de la capacité","pas de capacité")', W("ts"), None),
         ("O", "Q", "BLOCS PRÉVUS", f'={W("blocs")}', FMT["int"], W("tq"),
          f'=IF(ISNUMBER({W("tq")}),"quai occupé à "&FIXED({W("tq")}*100,0)&" %","Pas de capacité quai")', None, None),
         ("R", "T", "EN RETARD AUJOURD'HUI", None, FMT["int"], None, "échéance passée, pas prêtes", None, "late"),
@@ -748,6 +748,8 @@ def build():
         (AY + 4, f"=COUNTIFS({tday})", f'=IFERROR(1/(1/MINIFS(L_Echeance_prepa,{tday},{pas_pret},L_Echeance_prepa,">="&NOW())),"–")', None, mid, 22),
         (AY + 5, "dont pas encore prêtes", "Heures à faire pick | SILO"),
         (AY + 6, f"=COUNTIFS({tday},{pas_pret})", f'=FIXED(SUMIFS(L_Hr_picking_a_faire,{tday}),1)&" | "&FIXED(SUMIFS(L_Hr_SILO_a_faire,{tday}),1)', None, mid, 22),
+        (AY + 7, "Colis picking à faire", "Palettes SILO à faire"),
+        (AY + 8, f"=SUMIFS({N['Colis picking à faire']},{tday})", f"=SUMIFS({N['Pal SILO à faire']},{tday})", FMT["int"], mid, 22),
     ]
     for item in blocs_auj:
         rr = item[0]
@@ -758,11 +760,11 @@ def build():
             _, a_, b_, fmt, fnt, h = item
             ws.row_dimensions[rr].height = h
             for ci, t in ((2, a_), (3, b_)):
-                x = ws.cell(rr, ci, t); x.font = fnt; x.alignment = Alignment(horizontal="left", vertical="center")
+                x = ws.cell(rr, ci, t); x.font = fnt; x.alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
             ws.cell(rr, 2).number_format = fmt or FMT["int"]
             ws.cell(rr, 3).number_format = fmt or "hh:mm"
     ws.cell(AY + 4, 2).number_format = FMT["int"]; ws.cell(AY + 6, 2).number_format = FMT["int"]
-    PA = AY + 8
+    PA = AY + 10
     ws.cell(PA, 2, "Points d'attention").font = h2
     for ci in (2, 3):
         ws.cell(PA, ci).border = Border(bottom=Side(style="medium", color=C_SECTION))
@@ -806,8 +808,8 @@ def build():
     ws.conditional_formatting.add(f"F{HD}:L{HD + 1}", FormulaRule(formula=[f"F${HD + 1}=TODAY()"],
         font=Font(bold=True, color="FFFFFF"), fill=PatternFill("solid", bgColor="ED7D31")))
     lignes = [("Préparation", None), ("liv", "Livraisons à charger"), ("pretes", "dont prêtes"), ("noncom", "non commencées"),
-              ("Picking", None), ("hpr", "Heures à faire"), ("tp", "Taux de charge"),
-              ("SILO", None), ("hsr", "Heures à faire"), ("ts", "Taux de charge"),
+              ("Picking", None), ("cp", "Colis picking"), ("cpr", "Colis à faire"), ("hpr", "Heures à faire"), ("tp", "Taux de charge"),
+              ("SILO", None), ("pal", "Palettes SILO"), ("palr", "Palettes à faire"), ("hsr", "Heures à faire"), ("ts", "Taux de charge"),
               ("Quai", None), ("blocs", "Blocs prévus"), ("tq", "Occupation")]
     fmt_of = {lab_key: fmt for lab, f, fmt, wk, lab_key in rows if lab_key}
     rr = HD + 2
@@ -869,11 +871,11 @@ def build():
         ws.add_chart(bar, anchor)
     FAIT, AFAIRE = "70AD47", "ED7D31"
     combo("Picking : faites / à faire vs capacité", [rowof["hpf"], rowof["hpr"]], [FAIT, AFAIRE], "capp", "heures", f"O{AY}")
-    combo("SILO : faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], [FAIT, AFAIRE], "caps", "heures", f"O{AY + 13}")
+    combo("SILO : faites / à faire vs capacité", [rowof["hsf"], rowof["hsr"]], [FAIT, AFAIRE], "caps", "heures", f"O{AY + 14}")
 
     ws.page_setup.orientation = "landscape"; ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr.fitToPage = True; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1
-    ws.print_area = f"A1:U{max(last_auj, last_wk, AY + 26)}"
+    ws.print_area = f"A1:U{max(last_auj, last_wk, AY + 30)}"
 
     # ---------------- Planning du jour (thème 4, maquette P1 : frise colorée par statut)
     ws = ws_day
@@ -883,9 +885,9 @@ def build():
     FCL = FC0 + NF - 1
     fl = lambda ci: get_column_letter(ci)
     F0L, FLL = fl(FC0), fl(FCL)
-    C_LIV, C_AV, C_HP, C_HS, C_ST, C_CL, C_NL = [fl(FCL + 1 + k) for k in range(7)]
-    C_DEB, C_FIN, C_ECH, C_SRC, C_ECHD = [fl(FCL + 9 + k) for k in range(5)]       # colonnes d'aide masquées
-    LASTC = FCL + 7
+    C_LIV, C_AV, C_CP, C_HP, C_PS, C_HS, C_ST, C_CL, C_NL = [fl(FCL + 1 + k) for k in range(9)]
+    C_DEB, C_FIN, C_ECH, C_SRC, C_ECHD = [fl(FCL + 11 + k) for k in range(5)]       # colonnes d'aide masquées
+    LASTC = FCL + 9
     bandeau(ws, "Planning du jour", LASTC, row_sub=True)
     ws.row_dimensions[3].height = 26
     ws["B3"] = "Jour"; ws["B3"].font = lab_font; ws["B3"].alignment = Alignment(horizontal="right", vertical="center")
@@ -902,7 +904,7 @@ def build():
     rg = lambda col: f"{col}{R1}:{col}{RN}"
     resume = (f'=COUNTIFS(PL_Date,INT($C$3))&" créneaux · "&SUM({rg(C_LIV)})&" livraisons · "'
               f'&IF(SUM({rg(C_LIV)})>0,FIXED(SUMIFS({PL["Prêtes"]},PL_Date,INT($C$3))/SUMIFS({PL["Livraisons"]},PL_Date,INT($C$3))*100,0)&" % prêtes","")'
-              f'&" · picking "&FIXED(SUM({rg(C_HP)}),1)&" h à faire · SILO "&FIXED(SUM({rg(C_HS)}),1)&" h"'
+              f'&" · picking "&FIXED(SUM({rg(C_CP)}),0)&" colis ("&FIXED(SUM({rg(C_HP)}),1)&" h) · SILO "&FIXED(SUM({rg(C_PS)}),0)&" pal ("&FIXED(SUM({rg(C_HS)}),1)&" h) à faire"'
               f'&IF(INT($C$3)=TODAY()," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),"")'
               f'&IF(COUNTIFS(PL_Date,INT($C$3))>{NMAX},"  ({NMAX} premiers affichés, voir la feuille Planning)","")')
     ws.merge_cells(f"{fl(FC0 + 13)}3:{C_NL}3")
@@ -919,18 +921,19 @@ def build():
     ws.column_dimensions["A"].width = 2
     for k in range(NF):
         ws.column_dimensions[fl(FC0 + k)].width = 1.9
-    for col, lab, w in ((C_LIV, "Liv.", 6), (C_AV, "Avancement", 13), (C_HP, "Picking à faire (h)", 10),
-                        (C_HS, "SILO à faire (h)", 9), (C_ST, "Statut", 14), (C_CL, "Clients", 48), (C_NL, "N° livraisons", 55)):
+    for col, lab, w in ((C_LIV, "Liv.", 6), (C_AV, "Avancement", 13), (C_CP, "Colis picking à faire", 10), (C_HP, "Picking à faire (h)", 10),
+                        (C_PS, "Pal SILO à faire", 9), (C_HS, "SILO à faire (h)", 9), (C_ST, "Statut", 14), (C_CL, "Clients", 48), (C_NL, "N° livraisons", 55)):
         ws.column_dimensions[col].width = w
     for col in (C_DEB, C_FIN, C_ECH, C_SRC, C_ECHD):
         ws.column_dimensions[col].hidden = True
     for ci in range(2, LASTC + 1):
         x = ws.cell(HR, ci); x.font = f_h; x.fill = fill_h; x.border = box
         x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    ws.row_dimensions[HR].height = 30
+    ws.row_dimensions[HR].height = 40
     ws["B5"] = "Créneau"; ws["C5"] = "Échéance"
     ws.merge_cells(f"{F0L}{HR}:{FLL}{HR}"); ws[f"{F0L}{HR}"] = f"Frise {H0}h → {H1_}h"
-    for col, lab in ((C_LIV, "Liv."), (C_AV, "Avancement"), (C_HP, "Picking à faire (h)"), (C_HS, "SILO à faire (h)"),
+    for col, lab in ((C_LIV, "Liv."), (C_AV, "Avancement"), (C_CP, "Colis picking à faire"), (C_HP, "Picking à faire (h)"),
+                     (C_PS, "Pal SILO à faire"), (C_HS, "SILO à faire (h)"),
                      (C_ST, "Statut"), (C_CL, "Clients"), (C_NL, "N° livraisons")):
         ws[f"{col}{HR}"] = lab
     ws[f"{C_CL}{HR}"].alignment = ws[f"{C_NL}{HR}"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
@@ -952,6 +955,7 @@ def build():
         vals = [("B", idx("Créneau", rr) + '&""', None), (C_ECHD, idx("Échéance prépa", rr), "dd/mm hh:mm"),
                 ("C", f'=IF(ISNUMBER({C_ECHD}{rr}),{C_ECHD}{rr},"")', "hh:mm"),
                 (C_LIV, idx("Livraisons", rr), FMT["int"]), (C_AV, idx("Avancement", rr), FMT["pct"]),
+                (C_CP, idx("Colis picking à faire", rr), FMT["int"]), (C_PS, idx("Pal SILO à faire", rr), FMT["int"]),
                 (C_HP, idx("Hr picking à faire", rr), "0.0"), (C_HS, idx("Hr SILO à faire", rr), "0.0"),
                 (C_CL, idx("Clients", rr) + '&""', None), (C_NL, idx("N° livraisons", rr) + '&""', None),
                 (C_DEB, idx("Début (h)", rr), "0.00"), (C_FIN, idx("Fin (h)", rr), "0.00"),
@@ -973,7 +977,7 @@ def build():
         for k in range(NF):
             ws.cell(rr, FC0 + k).border = Border(left=hour_side if k % 2 == 0 else None, bottom=Side(style="thin", color="EDF1F6"))
     ws.cell(TR, 2, "Total").font = f_bold
-    for col, fmt in ((C_LIV, FMT["int"]), (C_HP, "0.0"), (C_HS, "0.0")):
+    for col, fmt in ((C_LIV, FMT["int"]), (C_CP, FMT["int"]), (C_HP, "0.0"), (C_PS, FMT["int"]), (C_HS, "0.0")):
         x = ws[f"{col}{TR}"]; x.value = f"=SUM({rg(col)})"; x.number_format = fmt; x.font = f_bold; x.fill = fill_tot; x.border = box
     # frise : échéance (bleu marine), créneau coloré par statut, demi-heure en cours (orange pâle)
     FR = f"{F0L}{R1}:{FLL}{RN}"
@@ -1234,7 +1238,7 @@ def write_zip(path, files):
 BUTTONS = {
     # feuille : [(macro, texte, (col0, ligne0, col1, ligne1) en index 0, couleur)]
     "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (14, 0, 17, 1), "2F5D8A")],
-    "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (39, 0, 41, 1), "2F5D8A")],
+    "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (41, 0, 43, 1), "2F5D8A")],
     "Collage affrètement": [("CollerAffretement", "▶  Coller depuis Access et actualiser", (0, 1, 5, 4), "2F5D8A"),
                             ("EffacerCollageAffretement", "Effacer le collage", (5, 1, 7, 4), "8A8F98")],
 }
