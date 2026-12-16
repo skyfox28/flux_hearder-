@@ -50,12 +50,15 @@ let
     Circuits = [#"1" = "Entrepot", #"2" = "GMS", #"3" = "Export", #"4" = "Allotie", #"6" = "MDD", #"9" = "Interco"],
     MotsInterco = fxListe("tInterco"),
     MotsCircuitInterco = fxListe("tCircuitInterco"),
+    MotsSansPicking = fxListe("tSansPicking"),
     Calc = Table.FromRecords(List.Transform(Table.ToRecords(Table.Buffer(JMag)), (r) =>
         let
             circuit = if r[prio] = 9 or fxMotCle(r[nom], MotsCircuitInterco) <> null then "Interco" else Record.FieldOrDefault(Circuits, Text.From(r[prio]), "???"),
             uq = if r[uqpal] = null then 0 else r[uqpal],
-            palSilo = if uq > 0 then Number.RoundDown(r[pk] / uq) else 0,
-            colisSilo = palSilo * uq,
+            // client sans picking (ex. Portugal) : tout part en palettes SILO, palette incomplète comprise
+            sansPick = fxMotCle(r[nom], MotsSansPicking) <> null,
+            palSilo = if uq > 0 then (if sansPick then Number.RoundUp(r[pk] / uq) else Number.RoundDown(r[pk] / uq)) else 0,
+            colisSilo = if sansPick and uq > 0 then r[pk] else palSilo * uq,
             colisPick = if uq > 0 then r[pk] - colisSilo else 0,
             cad = if circuit = "Export" then CadExp else if circuit = "MDD" then CadMdd else CadEnt,
             mot = fxMotCle(r[nom], MotsInterco),
