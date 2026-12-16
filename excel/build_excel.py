@@ -331,12 +331,12 @@ def build():
     F0 = r + 10
     section(ws, F0 - 1, 1, "Prévision de fin (aujourd'hui, tous circuits)", 4)
     vl_at = "INDEX('Paramètres'!$D:$D,MATCH(\"VL06O\",'Paramètres'!$A:$A,0))"
-    upto = 'L_Date_chargement,"<="&TODAY(),L_Dans_les_totaux,"Oui"'
+    upto = 'P_Date_chargement,"<="&TODAY(),P_Avancement,"A faire"'
     frows = [
         ("Départ du calcul (extraction VL06O)",
          f"=IFERROR(IF(INT({vl_at})=TODAY(),{vl_at},NOW()),NOW())", "dd/mm hh:mm"),
-        ("Picking à faire (h) : aujourd'hui et retards", f"=SUMIFS(L_Hr_picking_a_faire,{upto})", "0.0"),
-        ("SILO à faire (h) : aujourd'hui et retards", f"=SUMIFS(L_Hr_SILO_a_faire,{upto})", "0.0"),
+        ("Picking à faire (h) : aujourd'hui et retards", f"=SUMIFS(P_Hr_picking,{upto})", "0.0"),
+        ("SILO à faire (h) : aujourd'hui et retards", f"=SUMIFS(P_Hr_SILO,{upto})", "0.0"),
         ("Fin picking estimée", None, "ddd hh:mm"),
         ("Fin SILO estimée", None, "ddd hh:mm"),
     ]
@@ -474,6 +474,10 @@ def build():
     for cn in used_L:
         N[cn] = nm("L_", cn); dname(wb, N[cn], L[cn])
     dname(wb, "PL_Date", PL["Date chargement"]); dname(wb, "PL_Cle", PL["Clé"])
+    PR = {cn: f"'Préparation'!${get_column_letter(i)}:${get_column_letter(i)}" for i, (cn, _) in enumerate(qcols["Preparation"], start=1)}
+    P_ = {}
+    for cn in ("Date chargement", "Circuit", "Avancement", "Colis", "Colis picking", "Pal SILO", "Hr picking", "Hr SILO"):
+        P_[cn] = nm("P_", cn); dname(wb, P_[cn], PR[cn])
 
     # ---------------- Thème 4 : bandeau blanc, filet bleu, bandeau clair (sélecteurs)
     NAVY, BLEU, CLAIR = "1F3A5F", "2F5D8A", "EEF3F9"
@@ -520,23 +524,33 @@ def build():
     cnt = lambda extra="": (lambda d: f"=COUNTIFS({crit(d)}{extra})")
     sm = lambda col, extra="": (lambda d: f"=SUMIFS({N[col]},{crit(d)}{extra})")
     H1 = "0.0"
-    S("Avancement de la préparation (VL06O)")
+    # activité de préparation : lignes VL06O (onglet Préparation), par date de chargement VL06O, comme l'app
+    critp = lambda d: f'P_Date_chargement,{d}$%d,P_Circuit,fCircuit' % (D0 + 1)
+    pm = lambda col, afaire=False, extra="": (lambda d: f'=SUMIFS({P_[col]},{critp(d)}{extra}' + (',P_Avancement,"A faire")' if afaire else ")"))
+    S("Picking : reste à faire (VL06O)")
+    R("cpr", "Colis picking à faire", pm("Colis picking", True))
+    R("hpr", "Heures picking à faire", pm("Hr picking", True), H1)
+    R("cp", "Colis picking (total du jour)", pm("Colis picking"))
+    R("hp", "Heures picking (total du jour)", pm("Hr picking"), H1)
+    R("hpf", "Heures picking faites", lambda d: f"={d}{{hp}}-{d}{{hpr}}", H1)
+    R("capp", "Capacité picking (h)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaPick,0)", H1)
+    R("tp", "Taux de charge picking", lambda d: f'=IF({d}{{capp}}>0,{d}{{hp}}/{d}{{capp}},"–")', FMT["pct"], "rate:hp:capp")
+    R("need", "Préparateurs nécessaires", lambda d: f"=IF(pHPoste>0,{d}{{hp}}/pHPoste,0)", H1)
+    R("dur", "Durée picking avec l'équipe (h)", lambda d: f"=IF(pNbPrep>0,{d}{{hp}}/pNbPrep,0)", H1)
+    S("SILO : reste à faire (VL06O)")
+    R("palr", "Palettes SILO à faire", pm("Pal SILO", True))
+    R("hsr", "Heures SILO à faire", pm("Hr SILO", True), H1)
+    R("pal", "Palettes SILO (total du jour)", pm("Pal SILO"))
+    R("hs", "Heures SILO (total du jour)", pm("Hr SILO"), H1)
+    R("hsf", "Heures SILO faites", lambda d: f"={d}{{hs}}-{d}{{hsr}}", H1)
+    R("caps", "Capacité SILO (h)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaSilo,0)", H1)
+    R("ts", "Taux de charge SILO", lambda d: f'=IF({d}{{caps}}>0,{d}{{hs}}/{d}{{caps}},"–")', FMT["pct"], "rate:hs:caps")
+    R("av", "Avancement (heures faites)", lambda d: f'=IF(({d}{{hs}}+{d}{{hp}})>0,1-({d}{{hsr}}+{d}{{hpr}})/({d}{{hs}}+{d}{{hp}}),"–")', FMT["pct"], "av")
+    S("Livraisons à charger (jour de chargement LIKP)")
     R("liv", "Livraisons à charger", cnt())
     R("pretes", "dont prêtes (terminées ou expédiées)", lambda d: f'=COUNTIFS({crit(d)},L_Statut_prepa,"Terminée")+COUNTIFS({crit(d)},L_Statut_prepa,"Expédiée")')
     R("encours", "dont en cours", cnt(',L_Statut_prepa,"En cours"'))
     R("noncom", "dont non commencées", cnt(',L_Statut_prepa,"Non commencée"'))
-    R("av", "Avancement (heures faites)", lambda d: f'=IF(({d}{{hs}}+{d}{{hp}})>0,1-({d}{{hsr}}+{d}{{hpr}})/({d}{{hs}}+{d}{{hp}}),"–")', FMT["pct"], "av")
-    S("Picking (heures d'un préparateur)")
-    R("hpf", "Hr picking faites", lambda d: f"={d}{{hp}}-{d}{{hpr}}", H1)
-    R("hpr", "Hr picking à faire", sm("Hr picking à faire"), H1)
-    R("capp", "Capacité picking (h)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaPick,0)", H1)
-    R("tp", "Taux de charge picking", lambda d: f'=IF({d}{{capp}}>0,{d}{{hp}}/{d}{{capp}},"–")', FMT["pct"], "rate:hp:capp")
-    R("need", "Préparateurs nécessaires", lambda d: f"=IF(pHPoste>0,{d}{{hp}}/pHPoste,0)", H1)
-    S("SILO (palettes complètes)")
-    R("hsf", "Hr SILO faites", lambda d: f"={d}{{hs}}-{d}{{hsr}}", H1)
-    R("hsr", "Hr SILO à faire", sm("Hr SILO à faire"), H1)
-    R("caps", "Capacité SILO (h)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaSilo,0)", H1)
-    R("ts", "Taux de charge SILO", lambda d: f'=IF({d}{{caps}}>0,{d}{{hs}}/{d}{{caps}},"–")', FMT["pct"], "rate:hs:caps")
     S("Expéditions prévues (base affrètement)")
     R("blocs", "Blocs prévus", sm("Blocs prévus"))
     R("capq", "Capacité quai expédition (blocs)", lambda d: f"=IF({d}${D0 + 2}=1,pCapaQuai,0)")
@@ -548,29 +562,23 @@ def build():
     R("sans", "Livraisons sans créneau (échéance estimée)", lambda d: f'=COUNTIFS({crit(d)},L_Source_creneau,"Sans créneau")+COUNTIFS({crit(d)},L_Source_creneau,"LIKP sans heure")')
     R("nbc", "Créneaux de chargement (tous circuits)", lambda d: f"=COUNTIFS(PL_Date,{d}${D0 + 1})")
     S("Détail des volumes")
-    R("postes", "Postes", sm("Nb postes"))
-    R("colis", "Colis", sm("Colis"))
-    R("cp", "Colis picking", sm("Colis picking"))
-    R("cpr", "Colis picking à faire", sm("Colis picking à faire"))
-    R("hp", "Hr picking (total)", sm("Hr picking"), H1)
-    R("dur", "Durée picking avec l'équipe (h)", lambda d: f"=IF(pNbPrep>0,{d}{{hp}}/pNbPrep,0)", H1)
-    R("pal", "Pal SILO", sm("Pal SILO"))
-    R("palr", "Pal SILO à faire", sm("Pal SILO à faire"))
-    R("hs", "Hr SILO (total)", sm("Hr SILO"), H1)
+    R("postes", "Postes VL06O", lambda d: f"=COUNTIFS({critp(d)})")
+    R("colis", "Colis VL06O", pm("Colis"))
     R("aff", "Livraisons affrétées", cnt(',L_Affretee,"Oui"'))
     R("naff", "Livraisons non affrétées (VL06O seule)", cnt(',L_Affretee,"Non"'))
     R("poids", "Poids prévu (t)", lambda d: f"=SUMIFS({N['Poids brut (kg)']},{crit(d)})/1000", "#,##0.0")
     R("interco", "Envois interco (livraisons)", cnt(',L_Interco,"Oui"'))
     R("ext", "Départs directs (hors totaux)", lambda d: f'=COUNTIFS(L_Date_chargement,{d}${D0 + 1},L_Dans_les_totaux,"Non",L_Circuit,fCircuit)')
     # détail par circuit (priorité VL06O : 1 Entrepot, 2 GMS, 3 Export, 4 Allotie, 6 MDD, 9 Interco)
-    for col_, titre, unit in (("Hr picking", "Picking par circuit : heures totales", "h"),
-                              ("Hr picking à faire", "Picking par circuit : heures à faire", "h à faire"),
-                              ("Hr SILO", "SILO par circuit : heures totales", "h"),
-                              ("Hr SILO à faire", "SILO par circuit : heures à faire", "h à faire"),
-                              ("Colis picking", "Colis picking par circuit", "colis")):
+    for col_, af_, titre, unit in (("Colis picking", True, "Picking par circuit : colis à faire", "colis"),
+                                   ("Hr picking", True, "Picking par circuit : heures à faire", "h"),
+                                   ("Pal SILO", True, "SILO par circuit : palettes à faire", "pal"),
+                                   ("Hr SILO", True, "SILO par circuit : heures à faire", "h"),
+                                   ("Hr picking", False, "Picking par circuit : heures totales", "h"),
+                                   ("Hr SILO", False, "SILO par circuit : heures totales", "h")):
         S(titre)
         for circ in CIRCUITS[1:]:
-            R(f"{col_}|{circ}", f"{circ} ({unit})", sm(col_, f',L_Circuit,"{circ}"'), FMT["int"] if unit == "colis" else H1)
+            R(f"{col_}|{af_}|{circ}", f"{circ} ({unit})", pm(col_, af_, f',P_Circuit,"{circ}"'), H1 if unit == "h" else FMT["int"])
 
     rowof = {}
     r = D0 + 3
@@ -692,6 +700,8 @@ def build():
     dname(wb, "fCircuit", "'Tableau de bord'!$AZ$14:$AZ$16")
     dname(wb, "fCircuitTexte", "'Tableau de bord'!$AZ$18")
     ws.row_dimensions[3].height = 26
+    ws["O3"] = '=IF(fCircuitTexte="","Tous circuits","Circuits : "&fCircuitTexte)'; ws["O3"].font = Font(name=FONT, size=10, bold=True, color=NAVY)
+    ws["O3"].alignment = Alignment(vertical="center")
     ws["E3"] = "Filtres"; ws["E3"].font = lab_font; ws["E3"].alignment = Alignment(horizontal="right", vertical="center")
     ws.conditional_formatting.add("J1", FormulaRule(formula=[f"{nb_coche}>0"], font=Font(color="A6A6A6")))
     W = lambda key: f"{DS}${WK}${rowof[key]}"          # total semaine d'une ligne du détail
@@ -700,24 +710,30 @@ def build():
     TY = 4
     tile_fill = PatternFill("solid", fgColor=CLAIR)
     edge = Side(style="medium", color="FFFFFF")
-    tiles = [
-        ("B", "C", '="LIVRAISONS PRÊTES"&IF(fCircuitTexte="",""," · "&UPPER(fCircuitTexte))',
-         f'=IF({W("liv")}>0,{W("pretes")}/{W("liv")},"–")', FMT["pct"], "self",
-         f'={W("pretes")}&" / "&{W("liv")}&" · "&{W("noncom")}&" non commencées"', None, None),
-        ("E", "G", "PICKING À FAIRE", f'={W("hpr")}', '0.0 "h"', W("tp"),
-         f'=FIXED({W("cpr")},0)&" colis à faire · "&IF(ISNUMBER({W("tp")}),FIXED({W("tp")}*100,0)&" % de la capacité","pas de capacité")', W("tp"), None),
-        ("H", "M", "SILO À FAIRE", f'={W("hsr")}', '0.0 "h"', W("ts"),
-         f'=FIXED({W("palr")},0)&" palettes à faire · "&IF(ISNUMBER({W("ts")}),FIXED({W("ts")}*100,0)&" % de la capacité","pas de capacité")', W("ts"), None),
-        ("O", "Q", "BLOCS PRÉVUS", f'={W("blocs")}', FMT["int"], W("tq"),
-         f'=IF(ISNUMBER({W("tq")}),"quai occupé à "&FIXED({W("tq")}*100,0)&" %","Pas de capacité quai")', None, None),
-        ("R", "T", "EN RETARD AUJOURD'HUI", None, FMT["int"], None, "échéance passée, pas prêtes", None, "late"),
-    ]
     tday = 'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
     pas_pret = 'L_Statut_prepa,"<>Terminée",L_Statut_prepa,"<>Expédiée"'
     late_f = f'=COUNTIFS({tday},{pas_pret},L_Echeance_prepa,"<"&NOW())'
+    # reste à faire (lignes VL06O non terminées) d'aujourd'hui et des jours passés
+    pp = 'P_Date_chargement,"<="&TODAY(),P_Avancement,"A faire",P_Circuit,fCircuit'
+    pt = 'P_Date_chargement,TODAY(),P_Circuit,fCircuit'
+    fin_txt = lambda nm_: f'IF(ISNUMBER({nm_}),IF(INT({nm_})=TODAY(),TEXT({nm_},"hh:mm"),TEXT({nm_},"dd/mm hh:mm")),{nm_})'
+    av_jour = lambda col: f'IF(SUMIFS({col},{pt})>0,1-SUMIFS({col},{pt},P_Avancement,"A faire")/SUMIFS({col},{pt}),0)'
+    tous = 'IF(fCircuitTexte="",""," (tous circuits)")'
+    tiles = [
+        ("B", "C", "PICKING RESTANT · AUJOURD'HUI + RETARD", f"=SUMIFS(P_Colis_picking,{pp})", '#,##0 "colis"', av_jour("P_Hr_picking"),
+         f'=FIXED(SUMIFS(P_Hr_picking,{pp}),1)&" h à faire · fin "&{fin_txt("pFinPick")}&{tous}', None,
+         ('AND(ISTEXT(pFinPick),LEFT(pFinPick,2)="Au")', "TRUE")),
+        ("E", "G", "SILO RESTANT · AUJOURD'HUI + RETARD", f"=SUMIFS(P_Pal_SILO,{pp})", '#,##0 "pal"', av_jour("P_Hr_SILO"),
+         f'=FIXED(SUMIFS(P_Hr_SILO,{pp}),1)&" h à faire · fin "&{fin_txt("pFinSilo")}&{tous}', None,
+         ('AND(ISTEXT(pFinSilo),LEFT(pFinSilo,2)="Au")', "TRUE")),
+        ("H", "M", "PICKING RESTANT · SEMAINE", f'={W("cpr")}', '#,##0 "colis"', f'IF({W("hp")}>0,{W("hpf")}/{W("hp")},0)',
+         f'=FIXED({W("hpr")},1)&" h à faire · total "&FIXED({W("hp")},1)&" h"&IF(ISNUMBER({W("tp")})," · "&FIXED({W("tp")}*100,0)&" % capa.","")', W("tp"), None),
+        ("O", "Q", "SILO RESTANT · SEMAINE", f'={W("palr")}', '#,##0 "pal"', f'IF({W("hs")}>0,{W("hsf")}/{W("hs")},0)',
+         f'=FIXED({W("hsr")},1)&" h à faire · total "&FIXED({W("hs")},1)&" h"&IF(ISNUMBER({W("ts")})," · "&FIXED({W("ts")}*100,0)&" % capa.","")', W("ts"), None),
+        ("R", "T", "LIVRAISONS PRÊTES · SEMAINE", f'=IF({W("liv")}>0,{W("pretes")}/{W("liv")},"–")', FMT["pct"], "self",
+         f'={W("pretes")}&" / "&{W("liv")}&" · "&{W("noncom")}&" non commencées"', None, None),
+    ]
     for c0, c1, lab, val, fmt, bar_, sub, rate, alert in tiles:
-        if val is None:
-            val = late_f
         for rr, txt, font, h in ((TY, lab, Font(name=FONT, size=9, bold=True, color=C_MUTED), 18),
                                  (TY + 1, val, Font(name=FONT, size=24, bold=True, color=NAVY), 36),
                                  (TY + 2, None, None, 9),
@@ -739,15 +755,15 @@ def build():
                 x = ws.cell(row=rr, column=ci); x.fill = tile_fill; x.border = Border(left=edge, right=edge)
         if bar_:
             ws.conditional_formatting.add(f"{c0}{TY + 2}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
-                                                                    color="70AD47" if rate else "4472C4", showValue=False))
+                                                                    color="70AD47" if (rate or alert) else "4472C4", showValue=False))
         rng = f"{c0}{TY}:{c1}{TY + 3}"
         if rate:
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>1)"], fill=PatternFill("solid", bgColor=RED[0])))
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({rate}),{rate}>=0.85)"], fill=PatternFill("solid", bgColor=ORANGE[0])))
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"ISNUMBER({rate})"], fill=PatternFill("solid", bgColor=GREEN[0])))
         if alert:
-            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"N(${c0}${TY + 1})>0"], fill=PatternFill("solid", bgColor=RED[0])))
-            ws.conditional_formatting.add(rng, FormulaRule(formula=[f"ISNUMBER(${c0}${TY + 1})"], fill=PatternFill("solid", bgColor=GREEN[0])))
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[alert[0]], fill=PatternFill("solid", bgColor=RED[0]), stopIfTrue=True))
+            ws.conditional_formatting.add(rng, FormulaRule(formula=[alert[1]], fill=PatternFill("solid", bgColor=GREEN[0])))
 
     # ---- Aujourd'hui (cadre bleu marine) : B:C à partir de la ligne 10
     AY = 10
@@ -768,10 +784,8 @@ def build():
         (AY + 2, "=IF(ISNUMBER(pFinPick),IF(INT(pFinPick)=TODAY(),MOD(pFinPick,1),pFinPick),pFinPick)", "=IF(ISNUMBER(pFinSilo),IF(INT(pFinSilo)=TODAY(),MOD(pFinSilo,1),pFinSilo),pFinSilo)", "[<1]hh:mm;ddd hh:mm", big, 30),
         (AY + 3, "Livraisons à charger", "Prochaine échéance"),
         (AY + 4, f"=COUNTIFS({tday})", prochaine, None, mid, 22),
-        (AY + 5, "dont pas encore prêtes", "Heures à faire pick | SILO"),
-        (AY + 6, f"=COUNTIFS({tday},{pas_pret})", f'=FIXED(SUMIFS(L_Hr_picking_a_faire,{tday}),1)&" | "&FIXED(SUMIFS(L_Hr_SILO_a_faire,{tday}),1)', None, mid, 22),
-        (AY + 7, "Colis picking à faire", "Palettes SILO à faire"),
-        (AY + 8, f"=SUMIFS({N['Colis picking à faire']},{tday})", f"=SUMIFS({N['Pal SILO à faire']},{tday})", FMT["int"], mid, 22),
+        (AY + 5, "dont pas encore prêtes", "En retard"),
+        (AY + 6, f"=COUNTIFS({tday},{pas_pret})", late_f, FMT["int"], mid, 22),
     ]
     for item in blocs_auj:
         rr = item[0]
@@ -785,8 +799,9 @@ def build():
                 x = ws.cell(rr, ci, t); x.font = fnt; x.alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
             ws.cell(rr, 2).number_format = fmt or FMT["int"]
             ws.cell(rr, 3).number_format = fmt or "hh:mm"
-    ws.cell(AY + 4, 2).number_format = FMT["int"]; ws.cell(AY + 6, 2).number_format = FMT["int"]
-    PA = AY + 10
+    ws.cell(AY + 4, 2).number_format = FMT["int"]
+    ws.conditional_formatting.add(f"C{AY + 6}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(name=FONT, size=16, bold=True, color=RED[1]), fill=PatternFill("solid", bgColor=RED[0])))
+    PA = AY + 8
     ws.cell(PA, 2, "Points d'attention").font = h2
     for ci in (2, 3):
         ws.cell(PA, ci).border = Border(bottom=Side(style="medium", color=C_SECTION))
@@ -829,10 +844,16 @@ def build():
     ws[f"M{HD + 1}"].border = box
     ws.conditional_formatting.add(f"F{HD}:L{HD + 1}", FormulaRule(formula=[f"F${HD + 1}=TODAY()"],
         font=Font(bold=True, color="FFFFFF"), fill=PatternFill("solid", bgColor="ED7D31")))
-    lignes = [("Préparation", None), ("liv", "Livraisons à charger"), ("pretes", "dont prêtes"), ("noncom", "non commencées"),
-              ("Picking", None), ("cp", "Colis picking"), ("cpr", "Colis à faire"), ("hpr", "Heures à faire"), ("tp", "Taux de charge"),
-              ("SILO", None), ("pal", "Palettes SILO"), ("palr", "Palettes à faire"), ("hsr", "Heures à faire"), ("ts", "Taux de charge"),
+    lignes = [("Picking : reste à faire", None), ("cpr", "Colis à faire"), ("hpr", "Heures à faire"), ("tp", "Taux de charge"),
+              ("cp", "total du jour (colis)"), ("hp", "total du jour (h)"),
+              ("SILO : reste à faire", None), ("palr", "Palettes à faire"), ("hsr", "Heures à faire"), ("ts", "Taux de charge"),
+              ("pal", "total du jour (palettes)"), ("hs", "total du jour (h)"),
+              ("Livraisons", None), ("liv", "Livraisons à charger"), ("pretes", "dont prêtes"), ("noncom", "non commencées"),
               ("Quai", None), ("blocs", "Blocs prévus"), ("tq", "Occupation")]
+    KEY_ROWS = {"cpr", "hpr", "palr", "hsr"}
+    MUTED_ROWS = {"cp", "hp", "pal", "hs"}
+    f_key = Font(name=FONT, size=11, bold=True, color=NAVY)
+    f_mut = Font(name=FONT, size=9, color=C_MUTED)
     fmt_of = {lab_key: fmt for lab, f, fmt, wk, lab_key in rows if lab_key}
     rr = HD + 2
     for key, lab in lignes:
@@ -841,13 +862,15 @@ def build():
                 ws.cell(rr, ci).fill = fill_sec
             ws.cell(rr, 5, key).font = f_sec
         else:
-            ws.cell(rr, 5, lab).font = f_b; ws.cell(rr, 5).border = box
-            ws.cell(rr, 5).alignment = Alignment(indent=1)
+            fnt = f_key if key in KEY_ROWS else f_mut if key in MUTED_ROWS else f_b
+            ws.cell(rr, 5, lab).font = fnt; ws.cell(rr, 5).border = box
+            ws.cell(rr, 5).alignment = Alignment(indent=3 if key in MUTED_ROWS else 1)
             for i, col in enumerate(DDC + ["M"]):
                 src_col = (DC + [WK])[i]
                 x = ws[f"{col}{rr}"]; x.value = f"={DS}{src_col}{rowof[key]}"
-                x.number_format = fmt_of[key]; x.border = box; x.font = f_b; x.alignment = Alignment(horizontal="right")
-            ws[f"M{rr}"].font = f_bold; ws[f"M{rr}"].fill = fill_tot
+                x.number_format = fmt_of[key]; x.border = box; x.font = fnt; x.alignment = Alignment(horizontal="right")
+            ws[f"M{rr}"].font = fnt if key in MUTED_ROWS else Font(name=FONT, size=fnt.size, bold=True, color=fnt.color)
+            ws[f"M{rr}"].fill = fill_tot
             if key in ("tp", "ts", "tq"):
                 rng = f"F{rr}:M{rr}"
                 ws.conditional_formatting.add(rng, CellIsRule(operator="greaterThan", formula=["1"], font=Font(name=FONT, bold=True, color=RED[1]), fill=PatternFill("solid", bgColor=RED[0])))
@@ -1114,12 +1137,12 @@ def build():
                     depth += {"(": 1, ")": -1}.get(ch, 0)
                 p += 1
             call = f[a0:p]
-            out += f[i:a0] + (f"SUMPRODUCT({call})" if "L_Circuit,fCircuit" in call else call)
+            out += f[i:a0] + (f"SUMPRODUCT({call})" if ("L_Circuit,fCircuit" in call or "P_Circuit,fCircuit" in call) else call)
             i = p
     for w_ in (ws_dash, ws_det):
         for row_ in w_.iter_rows():
             for c_ in row_:
-                if isinstance(c_.value, str) and c_.value.startswith("=") and "L_Circuit,fCircuit" in c_.value:
+                if isinstance(c_.value, str) and c_.value.startswith("=") and "_Circuit,fCircuit" in c_.value:
                     c_.value = sur_circuits(c_.value)
     wb.code_name = "ThisWorkbook"
     nvba = int(open(os.path.join(HERE, "vba", "vbaProject.sheets")).read())
