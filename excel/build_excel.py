@@ -745,7 +745,7 @@ def build():
         (AY + 1, "Fin picking estimée", "Fin SILO estimée"),
         (AY + 2, "=IF(ISNUMBER(pFinPick),IF(INT(pFinPick)=TODAY(),MOD(pFinPick,1),pFinPick),pFinPick)", "=IF(ISNUMBER(pFinSilo),IF(INT(pFinSilo)=TODAY(),MOD(pFinSilo,1),pFinSilo),pFinSilo)", "[<1]hh:mm;ddd hh:mm", big, 30),
         (AY + 3, "Livraisons à charger", "Prochaine échéance"),
-        (AY + 4, f"=COUNTIFS({tday})", f'=IFERROR(1/(1/MINIFS(L_Echeance_prepa,{tday},{pas_pret},L_Echeance_prepa,">="&NOW())),"–")', None, mid, 22),
+        (AY + 4, f"=COUNTIFS({tday})", f'=IFERROR(1/(1/_xlfn.MINIFS(L_Echeance_prepa,{tday},{pas_pret},L_Echeance_prepa,">="&NOW())),"–")', None, mid, 22),
         (AY + 5, "dont pas encore prêtes", "Heures à faire pick | SILO"),
         (AY + 6, f"=COUNTIFS({tday},{pas_pret})", f'=FIXED(SUMIFS(L_Hr_picking_a_faire,{tday}),1)&" | "&FIXED(SUMIFS(L_Hr_SILO_a_faire,{tday}),1)', None, mid, 22),
         (AY + 7, "Colis picking à faire", "Palettes SILO à faire"),
