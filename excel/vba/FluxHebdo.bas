@@ -222,3 +222,16 @@ Private Sub AfficherFiltre(ByVal ws As Worksheet, ByVal circuit As String, ByVal
         .TextFrame2.TextRange.Font.Fill.ForeColor.RGB = IIf(coche, RGB(255, 255, 255), RGB(31, 58, 95))
     End With
 End Sub
+
+' ---------------------------------------------------------------- Planning détaillé : remise à zéro des filtres
+Public Sub EffacerFiltresDetail()
+    With ThisWorkbook.Worksheets("Planning détaillé")
+        .Range("C3").Formula = "='Planning du jour'!$C$3"
+        .Range("C4").Value = "Tous"
+        .Range("U3").Value = ""
+        .Range("U4").Value = ""
+        .Range("AI3").Value = "Toutes"
+        .Range("AI4").Value = "Toutes"
+    End With
+    If Application.Calculation = xlCalculationManual Then Application.Calculate
+End Sub

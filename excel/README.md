@@ -28,6 +28,7 @@ Rapatriements, réceptions SST, navettes et verdict « réel » ne sont pas dans
 |---|---|
 | Tableau de bord | Semaine jour par jour : avancement, SILO et picking face à la capacité, créneaux, blocs prévus face au quai, graphiques |
 | Planning du jour | Créneaux d'une journée : reste à faire, avancement, blocs, n° de livraisons |
+| Planning détaillé | Une ligne par livraison avec frise, filtres (n° livraison, client, circuit, heure, statut) et tableau heure par heure |
 | Livraisons | Détail par livraison (requête Power Query) |
 | Planning | Tous les créneaux (requête Power Query) |
 | Préparation | Tous les postes VL06O calculés (requête Power Query) |
@@ -56,7 +57,7 @@ python3 excel/build_excel.py
 
 | Bouton | Macro | Action |
 |---|---|---|
-| Tout actualiser (Tableau de bord, Planning du jour) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source et la durée de chaque requête |
+| Tout actualiser (Tableau de bord, Planning du jour, Planning détaillé) | `ToutActualiser` | Relit les extractions VL06O et LIKP des dossiers SharePoint et le collage affrètement, attend la fin des requêtes, affiche le fichier lu pour chaque source et la durée de chaque requête |
 | Coller depuis Access et actualiser (Collage affrètement) | `CollerAffretement` | Efface l'ancien collage, colle le presse-papiers en haut de la zone, puis lance `ToutActualiser` |
 | Effacer le collage (Collage affrètement) | `EffacerCollageAffretement` | Vide la zone de collage et remet les en-têtes de l'export complet |
 
@@ -71,3 +72,4 @@ Le projet `vba/vbaProject.bin` est régénéré par `vba/build_vba.sh` (SDK .NET
 - **Détail semaine** : toute la matrice jour par jour (volumes, affrètement, créneaux LIKP, détail par circuit), pour la semaine et le circuit choisis sur le tableau de bord.
 - **Prévision de fin picking / SILO** (feuille Équipes, en bas) : départ à l'heure de l'extraction VL06O du jour (sinon maintenant), heures restantes d'aujourd'hui et des retards (tous circuits) enchaînées sur les postes des équipes, dans l'ordre des horaires.
 - **Planning du jour** : jour au choix (liste en C3), résumé de la journée, une ligne par créneau avec une frise de 5h à 22h (1 colonne = 30 min) : barre du créneau colorée par statut (vert = tout est prêt, orange = à préparer, rouge = en retard), case bleu marine = échéance de préparation, colonne orange pâle = maintenant.
+- **Planning détaillé** : une ligne par livraison du jour (250 au plus), triée par créneau. Filtres : jour (repris du Planning du jour par défaut), circuit, n° de livraison et client (recherche sur une partie du texte, ex. « 2021 » ou « auch »), heure (livraisons dont le créneau couvre cette heure), statut (À préparer, En retard, Prêtes). Bandeau « heure par heure » aligné sur la frise : livraisons, prêtes, en retard, colis picking, palettes SILO et heures à faire par heure de début de créneau. Bouton « Effacer les filtres ».
