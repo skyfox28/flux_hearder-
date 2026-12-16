@@ -2,7 +2,7 @@
 //  - postes à Number of Packages = 0 exclus
 //  - Pal SILO = arrondi inférieur (colis ÷ UQ/PAL), Colis SILO = Pal SILO × UQ/PAL, Colis picking = reste
 //  - Hr SILO = Pal SILO ÷ cadence SILO ; Hr picking = colis picking ÷ cadence du circuit
-//  - Fait = ligne prélevée : « Validat. prélèvement » = C (ou statut global de prélèvement C, qui vaut pour toute la livraison) ;
+//  - Fait = ligne prélevée : statut global de prélèvement C, ou « Validat. prélèvement » = C avec « Statut activité WM » = C (tous les OT créés et confirmés) ;
 //    le statut global est celui de la livraison, recopié sur chaque ligne : B ne dit pas si la ligne elle-même est faite
 let
     Chemin = fxChemin(fxParam("Dossier ou fichier VL06O")),
@@ -82,7 +82,9 @@ let
             #"Emplacement picking" = if colisPick > 0 then (r[empl] ?? "") else "",
             #"Statut prélèvement" = r[sgp],
             #"Validation prélèvement" = r[vp],
-            Avancement = if r[sgp] = "C" or r[vp] = "C" then "Fait" else "A faire",
+            // ligne faite : statut global C, ou prélèvement confirmé (C) ET tous les OT créés (statut activité WM = C).
+            // Validat. prélèvement = C seul ne suffit pas : elle ne porte que sur les OT déjà créés (cas des palettes Portugal).
+            Avancement = if r[sgp] = "C" or (r[vp] = "C" and r[swm] = "C") then "Fait" else "A faire",
             #"Statut WM" = r[swm],
             #"Réceptionnaire" = r[nom],
             Ville = r[ville],
