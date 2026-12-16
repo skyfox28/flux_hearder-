@@ -424,8 +424,8 @@ def build():
     data_table(ws, "tCircuitInterco", 4, 15, ["Client du circuit Interco (mot-clé)"],
                [["COMPANS"], ["PLATEFORME 38"], ["PORTUGAL"], ["STL LOGISTICS"], ["NEDERLAND"], ["NETHERLANDS"], ["HOLLAND"]], [34], input_cols=(0,))
     ws.cell(row=3, column=15, value="Circuit Interco = priorité 9 + ces clients (Irlande, Portugal, Compans, PF38, Hollande).").font = f_sub
-    data_table(ws, "tSansPicking", 14, 15, ["Client sans picking : tout en SILO (mot-clé)"], [["PORTUGAL"]], [34], input_cols=(0,))
-    ws.cell(row=13, column=15, value="Pas de picking : palettes SILO arrondies au-dessus (palette incomplète comprise).").font = f_sub
+    data_table(ws, "tSansPicking", 14, 15, ["Client sans picking : tout en SILO (mot-clé)"], [[""]], [34], input_cols=(0,))
+    ws.cell(row=13, column=15, value="Facultatif. Pas de picking pour ces clients : palettes SILO arrondies au-dessus (palette incomplète comprise).").font = f_sub
     data_table(ws, "tTransporteurs", 4, 12, ["Code", "Transporteur"], [[k, v] for k, v in transp], [8, 34], input_cols=(0, 1))
     ws.cell(row=3, column=12, value="Utilisé si l'export n'a pas le nom du transporteur.").font = f_sub
     mags = sorted(ref["magasins"].items())
