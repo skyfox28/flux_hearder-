@@ -279,31 +279,34 @@ def build():
     # équipes et jours (utilisés par les formules du tableau de bord)
     ws = ws_eq
     title(ws, "Équipes, capacités et jours travaillés", "Cellules jaunes modifiables. Utilisées par le tableau de bord (pas besoin d'actualiser).")
-    for col_, w_ in zip("ABCDEF", [36, 12, 12, 12, 12, 14]):
+    for col_, w_ in zip("ABCDEFGH", [36, 10, 10, 11, 11, 11, 10, 12]):
         ws.column_dimensions[col_].width = w_
     r = 5
-    section(ws, r - 1, 1, "Équipes de picking (préparateurs)", 4)
-    eq_head = ["Équipe", "Début", "Fin", "Personnes", "Durée (h)", "Heures / jour"]
+    section(ws, r - 1, 1, "Équipes de picking (préparateurs)", 6)
+    eq_head = ["Équipe", "Début", "Fin", "Pause début", "Pause fin", "Personnes", "Durée (h)", "Heures / jour"]
     def teams(r, name, rows):
         header_row(ws, r, 1, eq_head)
-        for i, (n, d, f, p) in enumerate(rows, start=1):
+        for i, (n, d, f, p1, p2, p) in enumerate(rows, start=1):
             rr = r + i
             ws.cell(row=rr, column=1, value=n).font = f_input
-            for col, val in ((2, d), (3, f)):
+            for col, val in ((2, d), (3, f), (4, p1), (5, p2)):
                 c = ws.cell(row=rr, column=col, value=val); c.number_format = "hh:mm"; c.font, c.fill = f_input, fill_in
-            c = ws.cell(row=rr, column=4, value=p); c.font, c.fill = f_input, fill_in
-            c = ws.cell(row=rr, column=5, value=f"=IF(C{rr}<B{rr},C{rr}+1-B{rr},C{rr}-B{rr})*24"); c.number_format = "0.0"; c.font = f_b
-            c = ws.cell(row=rr, column=6, value=f"=D{rr}*E{rr}"); c.number_format = "0.0"; c.font = f_b
+            c = ws.cell(row=rr, column=6, value=p); c.font, c.fill = f_input, fill_in
+            c = ws.cell(row=rr, column=7, value=f"=(IF(C{rr}<B{rr},C{rr}+1-B{rr},C{rr}-B{rr})"
+                                                 f"-IF(AND(ISNUMBER(D{rr}),ISNUMBER(E{rr})),IF(E{rr}<D{rr},E{rr}+1-D{rr},E{rr}-D{rr}),0))*24")
+            c.number_format = "0.00"; c.font = f_b
+            c = ws.cell(row=rr, column=8, value=f"=F{rr}*G{rr}"); c.number_format = "0.0"; c.font = f_b
         last = r + len(rows)
-        add_table(ws, name, f"A{r}:F{last}")
+        add_table(ws, name, f"A{r}:H{last}")
         return r + 1, last
-    a, b = teams(r, "tEquipesPick", [("Matin", time(5, 0), time(12, 30), 2), ("Après-midi", time(12, 30), time(20, 0), 2)])
+    a, b = teams(r, "tEquipesPick", [("Matin", time(5, 0), time(12, 30), None, None, 2), ("Après-midi", time(12, 30), time(20, 0), None, None, 2),
+                                     ("Journée", time(7, 0), time(15, 16), time(12, 0), time(12, 40), 1)])
     pick_rows = (a, b)
     rs = b + 2
     ws.cell(row=rs, column=1, value="Capacité picking (h / jour travaillé)").font = f_bold
-    c = ws.cell(row=rs, column=2, value=f"=SUM(F{a}:F{b})"); c.number_format = "0.0"; c.font = f_bold
+    c = ws.cell(row=rs, column=2, value=f"=SUM(H{a}:H{b})"); c.number_format = "0.0"; c.font = f_bold
     ws.cell(row=rs + 1, column=1, value="Préparateurs sur la journée").font = f_b
-    ws.cell(row=rs + 1, column=2, value=f"=SUM(D{a}:D{b})").font = f_b
+    ws.cell(row=rs + 1, column=2, value=f"=SUM(F{a}:F{b})").font = f_b
     ws.cell(row=rs + 2, column=1, value="Durée moyenne d'un poste (h)").font = f_b
     c = ws.cell(row=rs + 2, column=2, value=f"=IF(B{rs + 1}>0,B{rs}/B{rs + 1},7.5)"); c.number_format = "0.0"; c.font = f_b
     dname(wb, "pCapaPick", f"'Équipes'!$B${rs}")
@@ -311,12 +314,13 @@ def build():
     dname(wb, "pHPoste", f"'Équipes'!$B${rs + 2}")
 
     r = rs + 5
-    section(ws, r - 1, 1, "Équipes SILO (caristes)", 4)
-    a, b = teams(r, "tEquipesSilo", [("Matin", time(5, 0), time(12, 30), 1), ("Après-midi", time(12, 30), time(20, 0), 1), ("Nuit", time(20, 0), time(3, 30), 1)])
+    section(ws, r - 1, 1, "Équipes SILO (caristes)", 6)
+    a, b = teams(r, "tEquipesSilo", [("Matin", time(5, 0), time(12, 30), None, None, 1), ("Après-midi", time(12, 30), time(20, 0), None, None, 1),
+                                     ("Nuit", time(20, 0), time(3, 30), None, None, 1)])
     silo_rows = (a, b)
     rs2 = b + 2
     ws.cell(row=rs2, column=1, value="Capacité SILO (h / jour travaillé)").font = f_bold
-    c = ws.cell(row=rs2, column=2, value=f"=SUM(F{a}:F{b})"); c.number_format = "0.0"; c.font = f_bold
+    c = ws.cell(row=rs2, column=2, value=f"=SUM(H{a}:H{b})"); c.number_format = "0.0"; c.font = f_bold
     dname(wb, "pCapaSilo", f"'Équipes'!$B${rs2}")
 
     r = rs2 + 3
@@ -346,25 +350,50 @@ def build():
         ws.cell(row=F0 + i, column=1, value=lab).font = f_bold if f is None else f_b
         c = ws.cell(row=F0 + i, column=2, value=f); c.number_format = fmt; c.font = f_bold
     T0 = f"(MOD($B${F0},1)*24)"
-    # colonnes d'aide à droite de chaque tableau d'équipe (H:L)
-    def helper(rows_, work, out_row, label):
+    # Calcul de la fin (colonnes masquées) : capacité cumulée C(t) = somme des personnes × heures travaillées entre le départ et t
+    # (équipes en parallèle, pauses déduites). C(t) est linéaire entre deux bornes (début, fin, pause de chaque équipe) :
+    # on cherche l'intervalle où C atteint le travail à faire et on interpole.
+    def helper(rows_, work, out_row, c0):
         a_, b_ = rows_
-        hdr = ["Début (h)", "Fin (h)", "Heures dispo après le départ", "Cumul", "Fin si ce poste (h)"]
-        for k, h in enumerate(hdr):
-            c = ws.cell(row=a_ - 1, column=8 + k, value=h); c.font = Font(name=FONT, size=8, italic=True, color=C_MUTED)
-            c.alignment = Alignment(wrap_text=True, horizontal="center")
-            ws.column_dimensions[get_column_letter(8 + k)].hidden = True
+        n = b_ - a_ + 1
+        L_ = lambda k: get_column_letter(c0 + k)
+        small = Font(name=FONT, size=8, color="A6A6A6")
+        for k, h in enumerate(["Début (h)", "Fin (h)", "Pause début (h)", "Pause fin (h)", "Personnes"]):
+            c = ws.cell(row=a_ - 1, column=c0 + k, value=h); c.font = Font(name=FONT, size=8, italic=True, color=C_MUTED)
         for rr in range(a_, b_ + 1):
-            fx = [f"=B{rr}*24", f"=IF(C{rr}<B{rr},C{rr}+1,C{rr})*24", f"=D{rr}*MAX(0,I{rr}-MAX(H{rr},{T0}))",
-                  f"=SUM(J${a_}:J{rr})",
-                  f'=IF(AND(D{rr}>0,K{rr}>={work},K{rr}-J{rr}<{work}),MAX(H{rr},{T0})+({work}-(K{rr}-J{rr}))/D{rr},"")']
+            fx = [f"=B{rr}*24", f"=IF(C{rr}<B{rr},C{rr}+1,C{rr})*24",
+                  f"=IF(ISNUMBER(D{rr}),D{rr}*24+IF(D{rr}*24<{L_(0)}{rr},24,0),{L_(0)}{rr})",
+                  f"=IF(AND(ISNUMBER(D{rr}),ISNUMBER(E{rr})),E{rr}*24+IF(E{rr}*24<{L_(0)}{rr},24,0),{L_(2)}{rr})", f"=N(F{rr})"]
             for k, f in enumerate(fx):
-                c = ws.cell(row=rr, column=8 + k, value=f); c.number_format = "0.00"; c.font = Font(name=FONT, size=8, color="A6A6A6")
-        fin = (f'=IF({work}<=0,"Rien à faire",IF(MAX(K{a_}:K{b_})<{work},"Au-delà des équipes (+"&FIXED({work}-MAX(K{a_}:K{b_}),1)&" h)",'
-               f'INT($B${F0})+MIN(L{a_}:L{b_})/24))')
+                c = ws.cell(row=rr, column=c0 + k, value=f); c.number_format = "0.00"; c.font = small
+        g0 = c0 + 6                                   # grille des bornes
+        G = lambda k: get_column_letter(g0 + k)
+        for k, h in enumerate(["Borne (h)", "Capacité cumulée C", "Personnes actives", "Borne suivante", "Fin si dans cet intervalle"]):
+            c = ws.cell(row=a_ - 1, column=g0 + k, value=h); c.font = Font(name=FONT, size=8, italic=True, color=C_MUTED)
+        bornes = [f"{L_(k)}{rr}" for rr in range(a_, b_ + 1) for k in range(4)] + [T0]
+        R0, RN = a_, a_ + len(bornes) - 1
+        brg = f"${G(0)}${R0}:${G(0)}${RN}"
+        for j, src in enumerate(bornes):
+            rr = R0 + j; bc = f"{G(0)}{rr}"
+            terms = []
+            act = []
+            for t in range(a_, b_ + 1):
+                hs, he, p1, p2, pe = (f"${L_(k)}${t}" for k in range(5))
+                terms.append(f"{pe}*(MAX(0,MIN({he},{bc})-MAX({hs},{T0}))-MAX(0,MIN({p2},{he},{bc})-MAX({p1},{hs},{T0})))")
+                act.append(f"{pe}*AND({bc}>={hs},{bc}<{he},NOT(AND({bc}>={p1},{bc}<{p2})))")
+            fx = [f"=MAX({src},{T0})", "=" + "+".join(terms), "=" + "+".join(act),
+                  f'=IFERROR(1/(1/_xlfn.MINIFS({brg},{brg},">"&{bc})),9E+9)',
+                  f'=IF(AND({G(1)}{rr}<{work},{G(2)}{rr}>0),IF({bc}+({work}-{G(1)}{rr})/{G(2)}{rr}<={G(3)}{rr}+1E-9,{bc}+({work}-{G(1)}{rr})/{G(2)}{rr},""),"")']
+            for k, f in enumerate(fx):
+                c = ws.cell(row=rr, column=g0 + k, value=f); c.number_format = "0.00"; c.font = small
+        for k in range(g0 + 5 - c0):
+            ws.column_dimensions[get_column_letter(c0 + k)].hidden = True
+        crg = f"{G(1)}{R0}:{G(1)}{RN}"; frg = f"{G(4)}{R0}:{G(4)}{RN}"
+        fin = (f'=IF({work}<=0,"Rien à faire",IF(COUNT({frg})=0,"Au-delà des équipes (+"&FIXED({work}-MAX({crg}),1)&" h)",'
+               f'INT($B${F0})+MIN({frg})/24))')
         ws.cell(row=out_row, column=2, value=fin)
-    helper(pick_rows, f"$B${F0 + 1}", F0 + 3, "picking")
-    helper(silo_rows, f"$B${F0 + 2}", F0 + 4, "SILO")
+    helper(pick_rows, f"$B${F0 + 1}", F0 + 3, 10)
+    helper(silo_rows, f"$B${F0 + 2}", F0 + 4, 22)
     pass  # (note retirée)
     dname(wb, "pFinPick", f"'Équipes'!$B${F0 + 3}")
     dname(wb, "pFinSilo", f"'Équipes'!$B${F0 + 4}")
