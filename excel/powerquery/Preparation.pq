@@ -2,12 +2,13 @@
 //  - postes à Number of Packages = 0 exclus
 //  - Pal SILO = arrondi inférieur (colis ÷ UQ/PAL), Colis SILO = Pal SILO × UQ/PAL, Colis picking = reste
 //  - Hr SILO = Pal SILO ÷ cadence SILO ; Hr picking = colis picking ÷ cadence du circuit
-//  - Fait = statut global de prélèvement C, A faire = A ou B
+//  - Fait = ligne prélevée : « Validat. prélèvement » = C (ou statut global de prélèvement C, qui vaut pour toute la livraison) ;
+//    le statut global est celui de la livraison, recopié sur chaque ligne : B ne dit pas si la ligne elle-même est faite
 let
     Chemin = fxChemin(fxParam("Dossier ou fichier VL06O")),
     Spec = [
         dc = {"Date de chargement"}, dl = {"Date livraison de/à"}, mag = {"Magasin"}, prio = {"Priorité livraison"},
-        itin = {"Itinéraire"}, sgp = {"Statut global prélèv"}, swm = {"Statut activité WM"},
+        itin = {"Itinéraire"}, sgp = {"Statut global prélèv"}, vp = {"Validat. prélèvement"}, swm = {"Statut activité WM"},
         liv = {"Livraison"}, poste = {"Poste activité référ", "Poste"}, art = {"Article"}, des = {"Désignation"},
         pk = {"Number of Packages"}, nom = {"Nom réceptionnaire des marchand."}, ville = {"Ville du réceptionnaire"},
         rec = {"Réceptionn.marchand."}
@@ -28,7 +29,7 @@ let
                 Lu,
     Propre = Table.TransformColumns(Brut, {
         {"dc", fxDate}, {"dl", fxDate}, {"prio", each Number.RoundDown(fxNum(_))}, {"itin", fxText}, {"sgp", fxText},
-        {"swm", fxText}, {"liv", fxText}, {"poste", fxNum}, {"art", fxText}, {"des", fxText}, {"pk", fxNum},
+        {"vp", fxText}, {"swm", fxText}, {"liv", fxText}, {"poste", fxNum}, {"art", fxText}, {"des", fxText}, {"pk", fxNum},
         {"nom", fxText}, {"ville", fxText}, {"rec", fxText},
         {"mag", each let m = fxText(_) in if m <> "" and Text.Select(m, {"0".."9"}) = m then Text.PadStart(m, 4, "0") else m}
     }),
@@ -77,7 +78,8 @@ let
             #"Hr picking" = colisPick / cad,
             #"Emplacement picking" = if colisPick > 0 then (r[empl] ?? "") else "",
             #"Statut prélèvement" = r[sgp],
-            Avancement = if r[sgp] = "C" then "Fait" else "A faire",
+            #"Validation prélèvement" = r[vp],
+            Avancement = if r[sgp] = "C" or r[vp] = "C" then "Fait" else "A faire",
             #"Statut WM" = r[swm],
             #"Réceptionnaire" = r[nom],
             Ville = r[ville],
@@ -96,7 +98,7 @@ let
             #"Date chargement" = nullable date, Livraison = text, Poste = number, Article = text, #"Désignation" = text,
             Colis = number, #"Priorité" = number, Circuit = text, #"UQ/PAL" = nullable number, #"Pal SILO" = number,
             #"Colis SILO" = number, #"Colis picking" = number, #"Nb pick" = number, #"Hr SILO" = number, #"Hr picking" = number,
-            #"Emplacement picking" = text, #"Statut prélèvement" = text, Avancement = text, #"Statut WM" = text,
+            #"Emplacement picking" = text, #"Statut prélèvement" = text, #"Validation prélèvement" = text, Avancement = text, #"Statut WM" = text,
             #"Réceptionnaire" = text, Ville = text, #"Code réceptionnaire" = text, Magasin = text, Lieu = text,
             #"Itinéraire" = text, #"Date livraison" = nullable date, #"Sans fiche article" = text, Interco = text,
             #"Plateforme interco" = text, Marque = text, Format = text

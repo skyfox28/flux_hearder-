@@ -1072,7 +1072,7 @@ def build():
         ("•", "Postes VL06O à Number of Packages = 0 exclus. UQ/PAL vient du Fichier Article (UQA = PAL, hors ROH et ZNVM), codes comparés sans zéros de tête."),
         ("•", "Pal SILO = arrondi inférieur (colis ÷ UQ/PAL) ; Colis SILO = Pal SILO × UQ/PAL ; Colis picking = colis − Colis SILO. Un poste sans fiche article n'est compté ni en SILO ni en picking."),
         ("•", "Circuit selon la priorité : 1 Entrepot, 2 GMS, 3 Export, 4 Allotie, 6 MDD, 9 Interco. Hr SILO = Pal SILO ÷ 18 ; Hr picking = colis picking ÷ cadence (Export 750, MDD 1300, autres 400)."),
-        ("•", "Fait = statut global de prélèvement C ; à faire = A ou B. Statut d'une livraison : Terminée (tout en C), Non commencée (tout en A), sinon En cours."),
+        ("•", "Fait = ligne prélevée (Validat. prélèvement = C, ou statut global C) ; sinon à faire. Statut d’une livraison : Terminée (toutes les lignes faites), Non commencée (aucune), sinon En cours."),
         ("•", "Créneau : créneau fixe client (feuille Listes) prioritaire, sinon heure LIKP = début d'un créneau de 2 h. Échéance de préparation = début du créneau − 30 min ; sans créneau : le jour même à 12h00 (estimée)."),
         ("•", "Jour de chargement d'une livraison : date LIKP, sinon date de chargement VL06O, sinon date d'enlèvement de l'affrètement."),
         ("•", "Une livraison affrétée absente de la VL06O est « Expédiée ». Les codes dépôt et clients « départ direct » (540, COLRUYT → Compans) sont listés mais exclus des totaux."),

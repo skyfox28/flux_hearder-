@@ -45,7 +45,7 @@ let
             Livraison = g[Livraison],
             dc = p0[#"Date chargement"], nom = p0[#"Réceptionnaire"], ville = p0[Ville], circuit = p0[Circuit], prio = p0[#"Priorité"],
             interco = p0[Interco], plateforme = p0[#"Plateforme interco"],
-            statut = if S = {"C"} then "Terminée" else if List.AllTrue(List.Transform(S, each _ = "A")) then "Non commencée" else "En cours",
+            statut = if Table.RowCount(Fait) = Table.RowCount(P) then "Terminée" else if Table.IsEmpty(Fait) and List.AllTrue(List.Transform(S, each _ = "A")) then "Non commencée" else "En cours",
             ot = if W = {"C"} then "OT créés" else if List.AllTrue(List.Transform(W, each _ = "A")) then "OT non créés" else "OT partiels",
             postes = Table.RowCount(P), colis = Somme(P, "Colis"),
             palSilo = Somme(P, "Pal SILO"), palSiloF = Somme(Fait, "Pal SILO"),
