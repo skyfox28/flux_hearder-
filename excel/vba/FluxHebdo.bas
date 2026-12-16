@@ -192,7 +192,7 @@ Private Function EtatSources() As String
 End Function
 
 ' ---------------------------------------------------------------- filtres circuit (boutons du tableau de bord)
-' Une case cochée = "Oui" en AY14 (Entrepot), AY15 (MDD) ou AY16 (Export). Sans case cochée, la liste Circuit (J1) s'applique.
+' Une case cochée = "Oui" en AY14 (Entrepot), AY15 (MDD), AY16 (Export) ou AY17 (Interco). Sans case cochée, la liste Circuit (J1) s'applique.
 Public Sub FiltreEntrepot()
     BasculerFiltre "Entrepot", 14
 End Sub
@@ -203,6 +203,10 @@ End Sub
 
 Public Sub FiltreExport()
     BasculerFiltre "Export", 16
+End Sub
+
+Public Sub FiltreInterco()
+    BasculerFiltre "Interco", 17
 End Sub
 
 Private Sub BasculerFiltre(ByVal circuit As String, ByVal ligne As Long)

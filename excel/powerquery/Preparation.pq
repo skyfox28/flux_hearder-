@@ -49,9 +49,10 @@ let
     CadMdd = List.Max({1, fxNum(fxParam("Cadence picking MDD (colis/h)"))}),
     Circuits = [#"1" = "Entrepot", #"2" = "GMS", #"3" = "Export", #"4" = "Allotie", #"6" = "MDD", #"9" = "Interco"],
     MotsInterco = fxListe("tInterco"),
+    MotsCircuitInterco = fxListe("tCircuitInterco"),
     Calc = Table.FromRecords(List.Transform(Table.ToRecords(Table.Buffer(JMag)), (r) =>
         let
-            circuit = Record.FieldOrDefault(Circuits, Text.From(r[prio]), "???"),
+            circuit = if r[prio] = 9 or fxMotCle(r[nom], MotsCircuitInterco) <> null then "Interco" else Record.FieldOrDefault(Circuits, Text.From(r[prio]), "???"),
             uq = if r[uqpal] = null then 0 else r[uqpal],
             palSilo = if uq > 0 then Number.RoundDown(r[pk] / uq) else 0,
             colisSilo = palSilo * uq,

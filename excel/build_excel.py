@@ -234,6 +234,7 @@ def build():
     ws_art = wb.create_sheet("Réf Articles")
     ws_mlgt = wb.create_sheet("Réf MLGT")
     ws_m = wb.create_sheet("_M")
+    ws_pdh = wb.create_sheet("_PD")
 
     # ---------------- Paramètres
     ws = ws_par
@@ -420,6 +421,9 @@ def build():
                [["PLATEFORME 38", time(6, 0), time(8, 0), "début"], ["COMPANS", time(6, 0), time(15, 0), "fin"]],
                [20, 9, 9, 22], input_cols=(0, 1, 2, 3), fmts={1: "hh:mm", 2: "hh:mm"})
     ws.cell(row=3, column=7, value="Créneaux fixes : prioritaires sur la LIKP.").font = f_sub
+    data_table(ws, "tCircuitInterco", 4, 15, ["Client du circuit Interco (mot-clé)"],
+               [["COMPANS"], ["PLATEFORME 38"], ["PORTUGAL"], ["STL LOGISTICS"], ["NEDERLAND"], ["NETHERLANDS"], ["HOLLAND"]], [34], input_cols=(0,))
+    ws.cell(row=3, column=15, value="Circuit Interco = priorité 9 + ces clients (Irlande, Portugal, Compans, PF38, Hollande).").font = f_sub
     data_table(ws, "tTransporteurs", 4, 12, ["Code", "Transporteur"], [[k, v] for k, v in transp], [8, 34], input_cols=(0, 1))
     ws.cell(row=3, column=12, value="Utilisé si l'export n'a pas le nom du transporteur.").font = f_sub
     mags = sorted(ref["magasins"].items())
@@ -471,14 +475,14 @@ def build():
     used_L = ["Date chargement", "Dans les totaux", "Statut prépa", "Nb postes", "Colis", "Pal SILO", "Pal SILO à faire",
               "Colis picking", "Colis picking à faire", "Hr SILO", "Hr SILO à faire", "Hr picking", "Hr picking à faire",
               "Source créneau", "Affrétée", "Palettes prévues", "Blocs prévus", "Poids brut (kg)", "Interco", "Postes sans fiche article", "Échéance prépa", "Circuit"]
-    # plages limitées aux lignes chargées (calculs matriciels de la feuille Planning détaillé)
+    # colonnes de Livraisons lues ligne à ligne par la feuille Planning détaillé (via la feuille masquée _PD)
     dname(wb, "L_Nb", "MAX(2,COUNTA('Livraisons'!$H:$H))")
     DL = {}
     for cn in ("Date chargement", "Créneau", "Début créneau", "Fin créneau", "Échéance prépa", "Livraison", "Client", "Ville", "Circuit",
                "Statut prépa", "Statut OT", "Colis", "Colis picking à faire", "Hr picking à faire", "Pal SILO à faire", "Hr SILO à faire",
                "Avancement", "Transporteur", "Palettes prévues", "Blocs prévus"):
         col_ = L[cn].split("!")[1].split(":")[0]
-        DL[cn] = nm("DL_", cn); dname(wb, DL[cn], f"'Livraisons'!{col_}$2:INDEX({L[cn]},L_Nb)")
+        DL[cn] = nm("DL_", cn); dname(wb, DL[cn], L[cn])
     N = {}
     for cn in used_L:
         N[cn] = nm("L_", cn); dname(wb, N[cn], L[cn])
@@ -693,9 +697,9 @@ def build():
     ws.add_data_validation(dvw); dvw.add("F1")
     dvc = DataValidation(type="list", formula1=f'"{",".join(CIRCUITS)}"', allow_blank=False)
     dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("J1")
-    # filtres cochés (boutons Entrepot / MDD / Export) : AY14:AY16 = "Oui" ; sans case cochée, la liste Circuit (J1) s'applique
-    FILTRES = ["Entrepot", "MDD", "Export"]
-    nb_coche = 'COUNTIF($AY$14:$AY$16,"Oui")'
+    # filtres cochés (boutons Entrepot / MDD / Export / Interco) : AY14:AY17 = "Oui" ; sans case cochée, la liste Circuit (J1) s'applique
+    FILTRES = ["Entrepot", "MDD", "Export", "Interco"]
+    nb_coche = 'COUNTIF($AY$14:$AY$17,"Oui")'
     for k, c_ in enumerate(FILTRES):
         r_ = 14 + k
         ws.cell(r_, 51, "")
@@ -706,11 +710,11 @@ def build():
     ws["AZ18"] = (f'=IF({nb_coche}=0,IF($J$1="Tous","",$J$1),MID(' +
                   "&".join(f'IF($AY${14 + k}="Oui"," + {c_}","")' for k, c_ in enumerate(FILTRES)) + ',4,99))')
     ws.column_dimensions["AY"].hidden = True
-    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$14:$AZ$16")
+    dname(wb, "fCircuit", "'Tableau de bord'!$AZ$14:$AZ$17")
     dname(wb, "fCircuitTexte", "'Tableau de bord'!$AZ$18")
     ws.row_dimensions[3].height = 26
-    ws["O3"] = '=IF(fCircuitTexte="","Tous circuits","Circuits : "&fCircuitTexte)'; ws["O3"].font = Font(name=FONT, size=10, bold=True, color=NAVY)
-    ws["O3"].alignment = Alignment(vertical="center")
+    ws["Q3"] = '=IF(fCircuitTexte="","Tous circuits","Circuits : "&fCircuitTexte)'; ws["Q3"].font = Font(name=FONT, size=10, bold=True, color=NAVY)
+    ws["Q3"].alignment = Alignment(vertical="center", indent=1)
     ws["E3"] = "Filtres"; ws["E3"].font = lab_font; ws["E3"].alignment = Alignment(horizontal="right", vertical="center")
     ws.conditional_formatting.add("J1", FormulaRule(formula=[f"{nb_coche}>0"], font=Font(color="A6A6A6")))
     W = lambda key: f"{DS}${WK}${rowof[key]}"          # total semaine d'une ligne du détail
@@ -785,7 +789,7 @@ def build():
     def tday_k(k):
         return f'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,INDEX(fCircuit,{k})'
     prochaine = ("=MIN(" + ",".join(
-        f'IFERROR(1/(1/_xlfn.MINIFS(L_Echeance_prepa,{tday_k(k)},{pas_pret},L_Echeance_prepa,">="&NOW())),9E+99)' for k in (1, 2, 3)) + ")")
+        f'IFERROR(1/(1/_xlfn.MINIFS(L_Echeance_prepa,{tday_k(k)},{pas_pret},L_Echeance_prepa,">="&NOW())),9E+99)' for k in (1, 2, 3, 4)) + ")")
     ws["AZ20"] = prochaine; ws["AZ20"].number_format = "dd/mm hh:mm"       # prochaine échéance (9E+99 = aucune)
     prochaine = '=IF(N($AZ$20)>=9E+99,"–",$AZ$20)'
     blocs_auj = [
@@ -1124,12 +1128,25 @@ def build():
     HB_, R1p = 16, 18
     RNp = R1p + PD_N - 1
     rgp = lambda k: f"${K[k]}${R1p}:${K[k]}${RNp}"
-    PR_ = '((DL_Statut_prepa="Terminée")+(DL_Statut_prepa="Expédiée")+(LEFT(DL_Statut_prepa,6)="Départ"))'
-    cond = (f'(DL_Date_chargement=INT({DAY}))*((({CIR}="Tous")+(DL_Circuit={CIR}))>0)'
-            f'*(((TRIM({LIV})="")+ISNUMBER(SEARCH(TRIM({LIV}),DL_Livraison)))>0)*(((TRIM({CLI})="")+ISNUMBER(SEARCH(TRIM({CLI}),DL_Client)))>0)'
-            f'*((({HN}<0)+(DL_Debut_creneau<>"")*(DL_Debut_creneau<TEXT({HN}+1,"00")&":00")*(DL_Fin_creneau>TEXT({HN},"00")&":00"))>0)'
-            f'*((({STA}="Toutes")+({STA}="Prêtes")*{PR_}+({STA}="À préparer")*(1-{PR_})'
-            f'+({STA}="En retard")*(1-{PR_})*ISNUMBER(DL_Echeance_prepa)*(DL_Echeance_prepa<NOW()))>0)')
+    # feuille masquée _PD : une ligne par ligne de Livraisons (même n° de ligne), 1 si la livraison passe les filtres, puis cumul.
+    # Formules simples ligne à ligne (pas de calcul matriciel) : la ligne k de la liste = 1re ligne où le cumul vaut k.
+    PD_H = 3000
+    PDS = "'Planning détaillé'!"
+    fD, fCI, fLV, fCL, fHN, fST = (PDS + a for a in (DAY, CIR, LIV, CLI, HN, STA))
+    wh = ws_pdh; wh.sheet_state = "hidden"
+    wh["A1"] = "Filtre"; wh["B1"] = 0; wh["C1"] = "Lignes Livraisons lues"; wh["D1"] = "=L_Nb-1"
+    wh["E1"] = f'=IF(L_Nb-1>{PD_H},"Attention : seules les {PD_H} premières lignes de Livraisons sont lues","")'
+    for r in range(2, PD_H + 2):
+        g = lambda cn: f"INDEX({DL[cn]},ROW())"
+        st = g("Statut prépa") + '&""'
+        pr = f'OR({st}="Terminée",{st}="Expédiée",LEFT({st},6)="Départ")'
+        deb, fin = g("Début créneau") + '&""', g("Fin créneau") + '&""'
+        wh.cell(r, 1, f'=IF(ROW()>L_Nb,0,IF(AND(INT(N({g("Date chargement")}))=INT({fD}),OR({fCI}="Tous",{g("Circuit")}&""={fCI}),'
+                      f'OR(TRIM({fLV})="",ISNUMBER(SEARCH(TRIM({fLV}),{g("Livraison")}&""))),OR(TRIM({fCL})="",ISNUMBER(SEARCH(TRIM({fCL}),{g("Client")}&""))),'
+                      f'OR({fHN}<0,AND({deb}<>"",{deb}<TEXT({fHN}+1,"00")&":00",{fin}>TEXT({fHN},"00")&":00")),'
+                      f'OR({fST}="Toutes",AND({fST}="Prêtes",{pr}),AND({fST}="À préparer",NOT({pr})),'
+                      f'AND({fST}="En retard",NOT({pr}),N({g("Échéance prépa")})>0,N({g("Échéance prépa")})<NOW()))),1,0))')
+        wh.cell(r, 2, f"=B{r - 1}+A{r}")
     for ci in range(2, PLAST + 1):
         x = ws.cell(HB_, ci); x.font = f_h; x.fill = fill_h; x.border = box
         x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -1151,7 +1168,7 @@ def build():
     for i, rr in enumerate(range(R1p, RNp + 1), start=1):
         P = f"${K['POS']}{rr}"
         ix = lambda cn: f'IF({P}="","",INDEX({DL[cn]},{P}))'
-        vals = {"POS": (f'=IFERROR(_xlfn.AGGREGATE(15,6,(ROW(DL_Livraison)-1)/({cond}),{i}),"")', None),
+        vals = {"POS": (f"=IFERROR(MATCH({i},'_PD'!$B$2:$B${PD_H + 1},0)+1,\"\")", None),
                 "B": ("=" + ix("Créneau") + '&""', None),
                 "ECHD": (f'=IF({P}="","",IF(N(INDEX({DL["Échéance prépa"]},{P}))>0,INDEX({DL["Échéance prépa"]},{P}),""))', "dd/mm hh:mm"),
                 "C": (f'=IF(ISNUMBER({K["ECHD"]}{rr}),{K["ECHD"]}{rr},"")', "hh:mm"),
@@ -1207,11 +1224,12 @@ def build():
     cnt = lambda *c: f'COUNTIFS({rgp("POS")},">0"{"".join("," + a for a in c)})'
     ws.merge_cells(f"B5:{fl(PLAST)}5"); ws.row_dimensions[5].height = 22
     x = ws["B5"]
-    x.value = (f'={cnt()}&" livraisons"&IF(ISNUMBER({K["POS"]}{RNp})," ({PD_N} premières affichées)","")'
+    x.value = (f'=IF({cnt()}=0,"Aucune livraison pour ces filtres · "&COUNTIFS(L_Date_chargement,INT({DAY}))&" livraisons le "&TEXT({DAY},"dd/mm")&" dans la feuille Livraisons ("&(L_Nb-1)&" lignes en tout)",'
+               f'{cnt()}&" livraisons"&IF(ISNUMBER({K["POS"]}{RNp})," ({PD_N} premières affichées)","")'
                f'&" · "&{cnt(rgp("ST"), chr(34) + "Prête" + chr(34))}&" prêtes · "&{cnt(rgp("ST"), chr(34) + "En retard" + chr(34))}&" en retard"'
                f'&" · picking "&FIXED(SUM({rgp("CP")}),0)&" colis ("&FIXED(SUM({rgp("HP")}),1)&" h) · SILO "&FIXED(SUM({rgp("PS")}),0)'
                f'&" pal ("&FIXED(SUM({rgp("HS")}),1)&" h) à faire"&IF(INT({DAY})=TODAY()," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)'
-               f'&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),"")')
+               f'&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),""))')
     x.font = Font(name=FONT, size=11, bold=True, color=NAVY); x.alignment = Alignment(vertical="center", indent=1)
     HH = 8
     ws.merge_cells(f"B{HH - 1}:{fl(PLAST)}{HH - 1}")
@@ -1527,7 +1545,8 @@ BUTTONS = {
     "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (14, 0, 17, 1), "2F5D8A"),
                         ("FiltreEntrepot", "☐ Entrepot", (5, 2, 7, 3), "DCE6F1", "Filtre Entrepot", "1F3A5F"),
                         ("FiltreMDD", "☐ MDD", (7, 2, 9, 3), "DCE6F1", "Filtre MDD", "1F3A5F"),
-                        ("FiltreExport", "☐ Export", (9, 2, 13, 3), "DCE6F1", "Filtre Export", "1F3A5F")],
+                        ("FiltreExport", "☐ Export", (9, 2, 13, 3), "DCE6F1", "Filtre Export", "1F3A5F"),
+                        ("FiltreInterco", "☐ Interco", (13, 2, 15, 3), "DCE6F1", "Filtre Interco", "1F3A5F")],
     "Planning du jour": [("ToutActualiser", "▶  Tout actualiser", (41, 0, 43, 1), "2F5D8A")],
     "Planning détaillé": [("EffacerFiltresDetail", "Effacer les filtres", (38, 2, 39, 4), "8A8F98"),
                           ("ToutActualiser", "▶  Tout actualiser", (40, 0, 44, 1), "2F5D8A")],
