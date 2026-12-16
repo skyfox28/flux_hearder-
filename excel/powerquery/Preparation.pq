@@ -2,9 +2,9 @@
 //  - postes à Number of Packages = 0 exclus
 //  - Pal SILO = arrondi inférieur (colis ÷ UQ/PAL), Colis SILO = Pal SILO × UQ/PAL, Colis picking = reste
 //  - Hr SILO = Pal SILO ÷ cadence SILO ; Hr picking = colis picking ÷ cadence du circuit
-//  - Fait = ligne prélevée : statut global de prélèvement C, ou « Validat. prélèvement » = C avec « Statut activité WM » = C (tous les OT créés et confirmés) ;
-//    le statut global est celui de la livraison, recopié sur chaque ligne : B ne dit pas si la ligne elle-même est faite
-//  - suivi poste par poste : Avancement SILO = Avancement (colonne gardée à part pour pouvoir changer la règle SILO seule)
+//  - Avancement (picking du poste) = Fait si « Validat. prélèvement » = C ou statut global de prélèvement C
+//  - Avancement SILO (palettes du poste) = Fait si « Validat. prélèvement » = C et « Statut activité WM » = C, ou statut global C
+//    (validation C avec WM B : picking validé, des OT palettes restent à traiter)
 let
     Chemin = fxChemin(fxParam("Dossier ou fichier VL06O")),
     Spec = [
@@ -85,8 +85,9 @@ let
             #"Validation prélèvement" = r[vp],
             // ligne faite : statut global C, ou prélèvement confirmé (C) ET tous les OT créés (statut activité WM = C).
             // Validat. prélèvement = C seul ne suffit pas : elle ne porte que sur les OT déjà créés (cas des palettes Portugal).
-            Avancement = if r[sgp] = "C" or (r[vp] = "C" and r[swm] = "C") then "Fait" else "A faire",
-            // suivi poste par poste : picking et palettes SILO d'une ligne sont faits ensemble
+            // picking du poste fait : validation du prélèvement C (ou statut global C)
+            Avancement = if r[sgp] = "C" or r[vp] = "C" then "Fait" else "A faire",
+            // palettes SILO du poste faites : validation C ET statut activité WM C (tous les OT traités), ou statut global C
             #"Avancement SILO" = if r[sgp] = "C" or (r[vp] = "C" and r[swm] = "C") then "Fait" else "A faire",
             #"Statut WM" = r[swm],
             #"Réceptionnaire" = r[nom],
