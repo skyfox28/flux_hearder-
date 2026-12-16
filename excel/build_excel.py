@@ -806,8 +806,37 @@ def build():
             ws.conditional_formatting.add(rng, FormulaRule(formula=[alert[0]], fill=PatternFill("solid", bgColor=RED[0]), stopIfTrue=True))
             ws.conditional_formatting.add(rng, FormulaRule(formula=[alert[1]], fill=PatternFill("solid", bgColor=GREEN[0])))
 
-    # ---- Aujourd'hui (cadre bleu marine) : B:C à partir de la ligne 10
-    AY = 10
+    # ---- Reste à faire par circuit (aujourd'hui + retard), lignes 9 à 11, alignées sur les colonnes du tableau semaine
+    CR0 = 9
+    circ_cols = list(zip(CIRCUITS[1:], ["F", "G", "H", "I", "J", "M"]))   # K:L (week-end) masquées
+    ws.merge_cells(f"B{CR0}:D{CR0}")
+    ws[f"B{CR0}"] = "Reste à faire par circuit · aujourd'hui + retard"
+    for col in ["B", "C", "D", "E"] + [c for _, c in circ_cols]:
+        x = ws[f"{col}{CR0}"]; x.font = f_h; x.fill = fill_h; x.border = box
+        x.alignment = Alignment(horizontal="center" if col not in "BCD" else "left", vertical="center", indent=0 if col not in "BCD" else 1)
+    for circ, col in circ_cols:
+        ws[f"{col}{CR0}"] = circ
+    ws[f"E{CR0}"] = "Total"
+    ws.row_dimensions[CR0].height = 18
+    reste = 'P_Date_chargement,"<="&TODAY(),P_Avancement,"A faire"'
+    for k, (lab, colP) in enumerate((("Picking (colis)", "P_Colis_picking"), ("SILO (palettes)", "P_Pal_SILO")), start=1):
+        rr = CR0 + k
+        ws.merge_cells(f"B{rr}:D{rr}"); x = ws[f"B{rr}"]; x.value = lab; x.font = f_bold
+        x.alignment = Alignment(vertical="center", indent=1)
+        for col in "BCD":
+            ws[f"{col}{rr}"].border = box
+        for circ, col in circ_cols:
+            x = ws[f"{col}{rr}"]; x.value = f'=SUMIFS({colP},{reste},P_Circuit,"{circ}")'
+            x.number_format = '#,##0;-#,##0;"–"'; x.font = Font(name=FONT, size=12, bold=True, color=NAVY)
+            x.alignment = Alignment(horizontal="center", vertical="center"); x.border = box
+        x = ws[f"E{rr}"]; x.value = "=" + "+".join(f"{c}{rr}" for _, c in circ_cols)
+        x.number_format = '#,##0;-#,##0;"–"'; x.font = Font(name=FONT, size=12, bold=True, color=NAVY); x.fill = fill_tot
+        x.alignment = Alignment(horizontal="center", vertical="center"); x.border = box
+        ws.row_dimensions[rr].height = 22
+    ws.conditional_formatting.add(f"E{CR0 + 1}:M{CR0 + 2}", CellIsRule(operator="equal", formula=["0"], font=Font(name=FONT, color="A6A6A6")))
+
+    # ---- Aujourd'hui (cadre bleu marine) : B:C à partir de la ligne 13
+    AY = 13
     nav = Side(style="medium", color=NAVY)
     h2 = Font(name=FONT, size=12, bold=True, color=NAVY)
     big = Font(name=FONT, size=22, bold=True, color=NAVY)
