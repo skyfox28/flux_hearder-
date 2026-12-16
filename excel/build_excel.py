@@ -15,7 +15,7 @@ from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.comments import Comment
 from openpyxl.formatting.rule import CellIsRule, DataBarRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter, column_index_from_string
+from openpyxl.utils import range_boundaries, get_column_letter, column_index_from_string
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -421,8 +421,8 @@ def build():
                [["PLATEFORME 38", time(6, 0), time(8, 0), "début"], ["COMPANS", time(6, 0), time(15, 0), "fin"]],
                [20, 9, 9, 22], input_cols=(0, 1, 2, 3), fmts={1: "hh:mm", 2: "hh:mm"})
     ws.cell(row=3, column=7, value="Créneaux fixes : prioritaires sur la LIKP.").font = f_sub
-    data_table(ws, "tSansPicking", 4, 15, ["Client sans picking : tout en SILO (mot-clé)"], [[""]], [34], input_cols=(0,))
-    ws.cell(row=3, column=15, value="Facultatif. Pas de picking pour ces clients : palettes SILO arrondies au-dessus (palette incomplète comprise).").font = f_sub
+    data_table(ws, "tSansPicking", 4, 18, ["Client sans picking : tout en SILO (mot-clé)"], [[""]], [34], input_cols=(0,))
+    ws.cell(row=3, column=18, value="Facultatif. Pas de picking pour ces clients : palettes SILO arrondies au-dessus (palette incomplète comprise).").font = f_sub
     data_table(ws, "tTransporteurs", 4, 12, ["Code", "Transporteur"], [[k, v] for k, v in transp], [8, 34], input_cols=(0, 1))
     ws.cell(row=3, column=12, value="Utilisé si l'export n'a pas le nom du transporteur.").font = f_sub
     mags = sorted(ref["magasins"].items())
@@ -1386,6 +1386,13 @@ def build():
     assert nvba == len(wb.worksheets), f"vbaProject.bin prévu pour {nvba} feuilles : lancez excel/vba/build_vba.sh {len(wb.worksheets)}"
     for i, w in enumerate(wb.worksheets, start=1):
         w.sheet_properties.codeName = f"Feuil{i}"
+    # garde-fou : deux tableaux qui se chevauchent = message « Réparations » à l'ouverture dans Excel
+    for w_ in wb.worksheets:
+        tb_ = [(x.name, range_boundaries(x.ref)) for x in w_.tables.values()]
+        for i_ in range(len(tb_)):
+            for j_ in range(i_ + 1, len(tb_)):
+                a_, b_ = tb_[i_][1], tb_[j_][1]
+                assert a_[2] < b_[0] or b_[2] < a_[0] or a_[3] < b_[1] or b_[3] < a_[1], f"tableaux superposés : {w_.title} {tb_[i_][0]} / {tb_[j_][0]}"
     wb.active = 0; ws_dash.sheet_view.tabSelected = True
     tmp = OUT + ".tmp"
     wb.save(tmp)
