@@ -517,7 +517,7 @@ def build():
     dname(wb, "PL_Date", PL["Date chargement"]); dname(wb, "PL_Cle", PL["Clé"])
     PR = {cn: f"'Préparation'!${get_column_letter(i)}:${get_column_letter(i)}" for i, (cn, _) in enumerate(qcols["Preparation"], start=1)}
     P_ = {}
-    for cn in ("Date chargement", "Circuit", "Avancement", "Colis", "Colis picking", "Pal SILO", "Hr picking", "Hr SILO"):
+    for cn in ("Date chargement", "Circuit", "Avancement", "Avancement SILO", "Colis", "Colis picking", "Pal SILO", "Hr picking", "Hr SILO"):
         P_[cn] = nm("P_", cn); dname(wb, P_[cn], PR[cn])
 
     # ---------------- Thème 4 : bandeau blanc, filet bleu, bandeau clair (sélecteurs)
@@ -1439,6 +1439,28 @@ def build():
             for c_ in row_:
                 if isinstance(c_.value, str) and c_.value.startswith("=") and "_Circuit,fCircuit" in c_.value:
                     c_.value = sur_circuits(c_.value)
+    # SILO : le reste à faire se lit dans « Avancement SILO » (statut global de la livraison), pas dans « Avancement » (ligne)
+    def silo_av(f):
+        out, i = "", 0
+        while True:
+            m = re.search(r"SUMIFS\((P_Pal_SILO|P_Hr_SILO),", f[i:])
+            if not m:
+                return out + f[i:]
+            a0 = i + m.start(); p_ = i + m.end(); depth = 1; q = False
+            while depth:
+                ch = f[p_]
+                if ch == '"':
+                    q = not q
+                elif not q:
+                    depth += {"(": 1, ")": -1}.get(ch, 0)
+                p_ += 1
+            out += f[i:a0] + f[a0:p_].replace("P_Avancement,", "P_Avancement_SILO,")
+            i = p_
+    for w_ in wb.worksheets:
+        for row_ in w_.iter_rows():
+            for c_ in row_:
+                if isinstance(c_.value, str) and c_.value.startswith("=") and "P_Avancement," in c_.value and "SILO" in c_.value:
+                    c_.value = silo_av(c_.value)
     wb.code_name = "ThisWorkbook"
     nvba = int(open(os.path.join(HERE, "vba", "vbaProject.sheets")).read())
     assert nvba == len(wb.worksheets), f"vbaProject.bin prévu pour {nvba} feuilles : lancez excel/vba/build_vba.sh {len(wb.worksheets)}"

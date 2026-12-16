@@ -25,7 +25,7 @@ let
     // la VL06O n'est pas relue une deuxième fois.
     Feuille = Excel.CurrentWorkbook(){[Name = "Preparation"]}[Content],
     Textes = {"Livraison", "Réceptionnaire", "Ville", "Circuit", "Interco", "Plateforme interco", "Statut prélèvement",
-              "Statut WM", "Avancement", "Sans fiche article"},
+              "Statut WM", "Avancement", "Avancement SILO", "Sans fiche article"},
     Nombres = {"Priorité", "Colis", "Pal SILO", "Colis picking", "Hr SILO", "Hr picking"},
     Prep0 = Table.TransformColumns(Table.SelectColumns(Feuille, Textes & Nombres & {"Date chargement"}),
         List.Transform(Textes, (c) => {c, fxText, type text}) & List.Transform(Nombres, (c) => {c, fxNum, type number})
@@ -36,6 +36,7 @@ let
         let
             P = g[P], p0 = P{0},
             Fait = Table.SelectRows(P, each [Avancement] = "Fait"),
+            FaitS = Table.SelectRows(P, each [#"Avancement SILO"] = "Fait"),
             S = List.Distinct(List.Transform(P[#"Statut prélèvement"], each if _ = "" then "A" else _)),
             W = List.Distinct(List.Transform(P[#"Statut WM"], each if _ = "" then "A" else _)),
             Somme = (t as table, c as text) as number => List.Sum({0} & List.RemoveNulls(Table.Column(t, c)))
@@ -45,12 +46,12 @@ let
             Livraison = g[Livraison],
             dc = p0[#"Date chargement"], nom = p0[#"Réceptionnaire"], ville = p0[Ville], circuit = p0[Circuit], prio = p0[#"Priorité"],
             interco = p0[Interco], plateforme = p0[#"Plateforme interco"],
-            statut = if Table.RowCount(Fait) = Table.RowCount(P) then "Terminée" else if Table.IsEmpty(Fait) and List.AllTrue(List.Transform(S, each _ = "A")) then "Non commencée" else "En cours",
+            statut = if Table.RowCount(Fait) = Table.RowCount(P) and Table.RowCount(FaitS) = Table.RowCount(P) then "Terminée" else if Table.IsEmpty(Fait) and List.AllTrue(List.Transform(S, each _ = "A")) then "Non commencée" else "En cours",
             ot = if W = {"C"} then "OT créés" else if List.AllTrue(List.Transform(W, each _ = "A")) then "OT non créés" else "OT partiels",
             postes = Table.RowCount(P), colis = Somme(P, "Colis"),
-            palSilo = Somme(P, "Pal SILO"), palSiloF = Somme(Fait, "Pal SILO"),
+            palSilo = Somme(P, "Pal SILO"), palSiloF = Somme(FaitS, "Pal SILO"),
             colisPick = Somme(P, "Colis picking"), colisPickF = Somme(Fait, "Colis picking"),
-            hrSilo = Somme(P, "Hr SILO"), hrSiloF = Somme(Fait, "Hr SILO"),
+            hrSilo = Somme(P, "Hr SILO"), hrSiloF = Somme(FaitS, "Hr SILO"),
             hrPick = Somme(P, "Hr picking"), hrPickF = Somme(Fait, "Hr picking"),
             sansFiche = Table.RowCount(Table.SelectRows(P, each [#"Sans fiche article"] = "Oui"))
         ]), type table [

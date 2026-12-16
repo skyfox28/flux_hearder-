@@ -4,6 +4,7 @@
 //  - Hr SILO = Pal SILO ÷ cadence SILO ; Hr picking = colis picking ÷ cadence du circuit
 //  - Fait = ligne prélevée : statut global de prélèvement C, ou « Validat. prélèvement » = C avec « Statut activité WM » = C (tous les OT créés et confirmés) ;
 //    le statut global est celui de la livraison, recopié sur chaque ligne : B ne dit pas si la ligne elle-même est faite
+//  - Avancement SILO = Fait seulement si le statut global de la livraison est C (une palette SILO peut rester sur une livraison dont les lignes sont validées)
 let
     Chemin = fxChemin(fxParam("Dossier ou fichier VL06O")),
     Spec = [
@@ -85,6 +86,9 @@ let
             // ligne faite : statut global C, ou prélèvement confirmé (C) ET tous les OT créés (statut activité WM = C).
             // Validat. prélèvement = C seul ne suffit pas : elle ne porte que sur les OT déjà créés (cas des palettes Portugal).
             Avancement = if r[sgp] = "C" or (r[vp] = "C" and r[swm] = "C") then "Fait" else "A faire",
+            // palettes SILO : non visibles dans les statuts de ligne (lignes validées C / WM C alors qu'une palette reste à sortir) :
+            // faites seulement quand le statut global de prélèvement de la livraison est C
+            #"Avancement SILO" = if r[sgp] = "C" then "Fait" else "A faire",
             #"Statut WM" = r[swm],
             #"Réceptionnaire" = r[nom],
             Ville = r[ville],
@@ -103,7 +107,7 @@ let
             #"Date chargement" = nullable date, Livraison = text, Poste = number, Article = text, #"Désignation" = text,
             Colis = number, #"Priorité" = number, Circuit = text, #"UQ/PAL" = nullable number, #"Pal SILO" = number,
             #"Colis SILO" = number, #"Colis picking" = number, #"Nb pick" = number, #"Hr SILO" = number, #"Hr picking" = number,
-            #"Emplacement picking" = text, #"Statut prélèvement" = text, #"Validation prélèvement" = text, Avancement = text, #"Statut WM" = text,
+            #"Emplacement picking" = text, #"Statut prélèvement" = text, #"Validation prélèvement" = text, Avancement = text, #"Avancement SILO" = text, #"Statut WM" = text,
             #"Réceptionnaire" = text, Ville = text, #"Code réceptionnaire" = text, Magasin = text, Lieu = text,
             #"Itinéraire" = text, #"Date livraison" = nullable date, #"Sans fiche article" = text, Interco = text,
             #"Plateforme interco" = text, Marque = text, Format = text
