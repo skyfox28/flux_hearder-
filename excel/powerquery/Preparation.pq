@@ -2,9 +2,9 @@
 //  - postes à Number of Packages = 0 exclus
 //  - Pal SILO = arrondi inférieur (colis ÷ UQ/PAL), Colis SILO = Pal SILO × UQ/PAL, Colis picking = reste
 //  - Hr SILO = Pal SILO ÷ cadence SILO ; Hr picking = colis picking ÷ cadence du circuit
-//  - Avancement (picking du poste) = Fait si « Validat. prélèvement » = C ou statut global de prélèvement C
-//  - Avancement SILO (palettes du poste) = Fait si « Validat. prélèvement » = C et « Statut activité WM » = C, ou statut global C
-//    (validation C avec WM B : picking validé, des OT palettes restent à traiter)
+//  - poste fait (picking et SILO) : « Validat. prélèvement » = C et « Statut activité WM » = C (C/C), ou statut global de prélèvement C
+//    B, C/B et C/A = en cours (validation C avec WM B : OT du poste pas tous traités)
+//  - Avancement SILO gardé à part (même règle aujourd'hui) pour pouvoir changer la règle SILO seule
 let
     Chemin = fxChemin(fxParam("Dossier ou fichier VL06O")),
     Spec = [
@@ -85,10 +85,11 @@ let
             #"Validation prélèvement" = r[vp],
             // ligne faite : statut global C, ou prélèvement confirmé (C) ET tous les OT créés (statut activité WM = C).
             // Validat. prélèvement = C seul ne suffit pas : elle ne porte que sur les OT déjà créés (cas des palettes Portugal).
-            // picking du poste fait : validation du prélèvement C (ou statut global C)
-            Avancement = if r[sgp] = "C" or r[vp] = "C" then "Fait" else "A faire",
-            // palettes SILO du poste faites : validation C ET statut activité WM C (tous les OT traités), ou statut global C
-            #"Avancement SILO" = if r[sgp] = "C" or (r[vp] = "C" and r[swm] = "C") then "Fait" else "A faire",
+            // poste fait (picking et palettes SILO) : validation prélèvement C ET statut activité WM C (C/C) ; WM vide = poste hors WM.
+            // B, ou C/B (validation C, WM B), ou C/A = en cours. Statut global de prélèvement C = livraison terminée.
+            fait = r[sgp] = "C" or (r[vp] = "C" and (r[swm] = "C" or r[swm] = "")),
+            Avancement = if fait then "Fait" else "A faire",
+            #"Avancement SILO" = if fait then "Fait" else "A faire",
             #"Statut WM" = r[swm],
             #"Réceptionnaire" = r[nom],
             Ville = r[ville],
