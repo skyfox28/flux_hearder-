@@ -211,6 +211,12 @@ def tile(ws, c0, c1, row, label, value, fmt, sub, rate=None, alert=None):
         ws.conditional_formatting.add(rng, FormulaRule(formula=[alert], fill=PatternFill("solid", bgColor=RED[0])))
 
 
+def jtxt(x, jour=True):
+    """jj/mm (et jour de la semaine) sans TEXT(…,"dd/mm") : les codes de format de TEXT dépendent de la langue d'Excel."""
+    j = f'CHOOSE(WEEKDAY({x},2),"lun.","mar.","mer.","jeu.","ven.","sam.","dim.")&" "&' if jour else ""
+    return f'{j}TEXT(DAY({x}),"00")&"/"&TEXT(MONTH({x}),"00")'
+
+
 def dname(wb, name, ref):
     wb.defined_names[name] = DefinedName(name, attr_text=ref)
 
@@ -335,14 +341,14 @@ def build():
     # prévision de fin (aujourd'hui) : comme l'app, on part de l'heure de l'extraction VL06O (ou de maintenant si
     # l'extraction n'est pas du jour) et on enchaîne les heures restantes sur les postes, dans l'ordre des horaires.
     F0 = r + 10
-    section(ws, F0 - 1, 1, "Prévision de fin (aujourd'hui, tous circuits)", 4)
+    section(ws, F0 - 1, 1, "Prévision de fin (jour et circuits choisis sur le tableau de bord)", 4)
     vl_at = "INDEX('Paramètres'!$D:$D,MATCH(\"VL06O\",'Paramètres'!$A:$A,0))"
-    upto = 'P_Date_chargement,"<="&TODAY(),P_Avancement,"A faire"'
+    upto = 'P_Date_chargement,pCritJour,P_Avancement,"A faire",P_Circuit,fCircuit'
     frows = [
         ("Départ du calcul (extraction VL06O)",
-         f"=IFERROR(IF(INT({vl_at})=TODAY(),{vl_at},NOW()),NOW())", "dd/mm hh:mm"),
-        ("Picking à faire (h) : aujourd'hui et retards", f"=SUMIFS(P_Hr_picking,{upto})", "0.0"),
-        ("SILO à faire (h) : aujourd'hui et retards", f"=SUMIFS(P_Hr_SILO,{upto})", "0.0"),
+         f"=IF(INT(pJour)>TODAY(),INT(pJour),IFERROR(IF(INT({vl_at})=TODAY(),{vl_at},NOW()),NOW()))", "dd/mm hh:mm"),
+        ("Picking à faire (h) : jour choisi (+ retards si aujourd'hui)", f"=SUMPRODUCT(SUMIFS(P_Hr_picking,{upto}))", "0.0"),
+        ("SILO à faire (h) : jour choisi (+ retards si aujourd'hui)", f"=SUMPRODUCT(SUMIFS(P_Hr_SILO,{upto}))", "0.0"),
         ("Fin picking estimée", None, "ddd hh:mm"),
         ("Fin SILO estimée", None, "ddd hh:mm"),
     ]
@@ -725,6 +731,19 @@ def build():
     ws.add_data_validation(dvw); dvw.add("F1")
     dvc = DataValidation(type="list", formula1=f'"{",".join(CIRCUITS)}"', allow_blank=False)
     dvc.error = "Choisissez un circuit dans la liste"; ws.add_data_validation(dvc); dvc.add("J1")
+    # jour suivi (tuiles du jour, bloc Aujourd'hui, reste par circuit, fin estimée) : liste des 14 jours dès le lundi en cours (colonne BA masquée)
+    ws["M1"] = "Jour"; ws["M1"].font = lab_font; ws["M1"].alignment = Alignment(horizontal="right", vertical="center")
+    selecteur(ws, "O1:P1"); ws["O1"] = "=TODAY()"; ws["O1"].number_format = "ddd dd/mm"
+    for k in range(14):
+        c = ws.cell(row=1 + k, column=53, value=f"=TODAY()-WEEKDAY(TODAY(),3)+{k}"); c.number_format = "ddd dd/mm"
+    ws.column_dimensions["BA"].hidden = True
+    dvj = DataValidation(type="list", formula1="$BA$1:$BA$14", allow_blank=False, showErrorMessage=False)
+    ws.add_data_validation(dvj); dvj.add("O1")
+    dname(wb, "pJour", "'Tableau de bord'!$O$1")
+    # jour du jour : ce jour + les retards ; autre jour : ce jour seulement
+    ws["BA20"] = '=IF(INT(pJour)=TODAY(),"<="&INT(pJour),"="&INT(pJour))'
+    dname(wb, "pCritJour", "'Tableau de bord'!$BA$20")
+    ws.conditional_formatting.add("O1", FormulaRule(formula=["INT($O$1)<>TODAY()"], fill=PatternFill("solid", bgColor="FCE4D6")))
     # filtres cochés (boutons Entrepot / MDD / Export / Interco) : AY14:AY17 = "Oui" ; sans case cochée, la liste Circuit (J1) s'applique
     FILTRES = ["Entrepot", "MDD", "Export", "Interco"]
     nb_coche = 'COUNTIF($AY$14:$AY$17,"Oui")'
@@ -751,20 +770,20 @@ def build():
     TY = 4
     tile_fill = PatternFill("solid", fgColor=CLAIR)
     edge = Side(style="medium", color="FFFFFF")
-    tday = 'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
+    tday = 'L_Date_chargement,INT(pJour),L_Dans_les_totaux,"Oui",L_Circuit,fCircuit'
     pas_pret = 'L_Statut_prepa,"<>Terminée",L_Statut_prepa,"<>Expédiée"'
     late_f = f'=COUNTIFS({tday},{pas_pret},L_Echeance_prepa,"<"&NOW())'
     # reste à faire (lignes VL06O non terminées) d'aujourd'hui et des jours passés
-    pp = 'P_Date_chargement,"<="&TODAY(),P_Avancement,"A faire",P_Circuit,fCircuit'
-    pt = 'P_Date_chargement,TODAY(),P_Circuit,fCircuit'
-    fin_txt = lambda nm_: f'IF(ISNUMBER({nm_}),IF(INT({nm_})=TODAY(),TEXT({nm_},"hh:mm"),TEXT({nm_},"dd/mm hh:mm")),{nm_})'
+    pp = 'P_Date_chargement,pCritJour,P_Avancement,"A faire",P_Circuit,fCircuit'
+    pt = 'P_Date_chargement,INT(pJour),P_Circuit,fCircuit'
+    fin_txt = lambda nm_: f'IF(ISNUMBER({nm_}),IF(INT({nm_})=INT(pJour),TEXT({nm_},"hh:mm"),{jtxt(nm_, False)}&" "&TEXT({nm_},"hh:mm")),{nm_})'
     av_jour = lambda col: f'IF(SUMIFS({col},{pt})>0,1-SUMIFS({col},{pt},P_Avancement,"A faire")/SUMIFS({col},{pt}),0)'
-    tous = 'IF(fCircuitTexte="",""," (tous circuits)")'
+    tous = '""'
     tiles = [
-        ("B", "C", "PICKING RESTANT · AUJOURD'HUI + RETARD", f"=SUMIFS(P_Colis_picking,{pp})", '#,##0 "colis"', av_jour("P_Hr_picking"),
+        ("B", "C", f'="PICKING RESTANT · "&IF(INT(pJour)=TODAY(),"AUJOURD\'HUI + RETARD",UPPER({jtxt("pJour")}))', f"=SUMIFS(P_Colis_picking,{pp})", '#,##0 "colis"', av_jour("P_Hr_picking"),
          f'=FIXED(SUMIFS(P_Hr_picking,{pp}),1)&" h à faire · fin "&{fin_txt("pFinPick")}&{tous}', None,
          ('AND(ISTEXT(pFinPick),LEFT(pFinPick,2)="Au")', "TRUE")),
-        ("E", "G", "SILO RESTANT · AUJOURD'HUI + RETARD", f"=SUMIFS(P_Pal_SILO,{pp})", '#,##0 "pal"', av_jour("P_Hr_SILO"),
+        ("E", "G", f'="SILO RESTANT · "&IF(INT(pJour)=TODAY(),"AUJOURD\'HUI + RETARD",UPPER({jtxt("pJour")}))', f"=SUMIFS(P_Pal_SILO,{pp})", '#,##0 "pal"', av_jour("P_Hr_SILO"),
          f'=FIXED(SUMIFS(P_Hr_SILO,{pp}),1)&" h à faire · fin "&{fin_txt("pFinSilo")}&{tous}', None,
          ('AND(ISTEXT(pFinSilo),LEFT(pFinSilo,2)="Au")', "TRUE")),
         ("H", "M", "PICKING RESTANT · SEMAINE", f'={W("cpr")}', '#,##0 "colis"', f'IF({W("hp")}>0,{W("hpf")}/{W("hp")},0)',
@@ -810,7 +829,7 @@ def build():
     CR0 = 9
     circ_cols = list(zip(CIRCUITS[1:], ["F", "G", "H", "I", "J", "M"]))   # K:L (week-end) masquées
     ws.merge_cells(f"B{CR0}:D{CR0}")
-    ws[f"B{CR0}"] = "Reste à faire par circuit · aujourd'hui + retard"
+    ws[f"B{CR0}"] = f'="Reste à faire par circuit · "&IF(INT(pJour)=TODAY(),"aujourd\'hui + retard",{jtxt("pJour")})'
     for col in ["B", "C", "D", "E"] + [c for _, c in circ_cols]:
         x = ws[f"{col}{CR0}"]; x.font = f_h; x.fill = fill_h; x.border = box
         x.alignment = Alignment(horizontal="center" if col not in "BCD" else "left", vertical="center", indent=0 if col not in "BCD" else 1)
@@ -818,7 +837,7 @@ def build():
         ws[f"{col}{CR0}"] = circ
     ws[f"E{CR0}"] = "Total"
     ws.row_dimensions[CR0].height = 18
-    reste = 'P_Date_chargement,"<="&TODAY(),P_Avancement,"A faire"'
+    reste = 'P_Date_chargement,pCritJour,P_Avancement,"A faire"'
     for k, (lab, colP) in enumerate((("Picking (colis)", "P_Colis_picking"), ("SILO (palettes)", "P_Pal_SILO")), start=1):
         rr = CR0 + k
         ws.merge_cells(f"B{rr}:D{rr}"); x = ws[f"B{rr}"]; x.value = lab; x.font = f_bold
@@ -841,17 +860,17 @@ def build():
     h2 = Font(name=FONT, size=12, bold=True, color=NAVY)
     big = Font(name=FONT, size=22, bold=True, color=NAVY)
     mid = Font(name=FONT, size=16, bold=True, color=NAVY)
-    ws.cell(AY, 2, "Aujourd'hui").font = h2
-    c = ws.cell(AY, 3, "=TODAY()"); c.number_format = "dddd dd/mm"; c.font = h2; c.alignment = Alignment(horizontal="right")
+    ws.cell(AY, 2, '=IF(INT(pJour)=TODAY(),"Aujourd\'hui","Jour choisi")').font = h2
+    c = ws.cell(AY, 3, "=pJour"); c.number_format = "dddd dd/mm"; c.font = h2; c.alignment = Alignment(horizontal="right")
     def tday_k(k):
-        return f'L_Date_chargement,TODAY(),L_Dans_les_totaux,"Oui",L_Circuit,INDEX(fCircuit,{k})'
+        return f'L_Date_chargement,INT(pJour),L_Dans_les_totaux,"Oui",L_Circuit,INDEX(fCircuit,{k})'
     prochaine = ("=MIN(" + ",".join(
         f'IFERROR(1/(1/_xlfn.MINIFS(L_Echeance_prepa,{tday_k(k)},{pas_pret},L_Echeance_prepa,">="&NOW())),9E+99)' for k in (1, 2, 3, 4)) + ")")
     ws["AZ20"] = prochaine; ws["AZ20"].number_format = "dd/mm hh:mm"       # prochaine échéance (9E+99 = aucune)
     prochaine = '=IF(N($AZ$20)>=9E+99,"–",$AZ$20)'
     blocs_auj = [
         (AY + 1, "Fin picking estimée", "Fin SILO estimée"),
-        (AY + 2, "=IF(ISNUMBER(pFinPick),IF(INT(pFinPick)=TODAY(),MOD(pFinPick,1),pFinPick),pFinPick)", "=IF(ISNUMBER(pFinSilo),IF(INT(pFinSilo)=TODAY(),MOD(pFinSilo,1),pFinSilo),pFinSilo)", "[<1]hh:mm;ddd hh:mm", big, 30),
+        (AY + 2, "=IF(ISNUMBER(pFinPick),IF(INT(pFinPick)=INT(pJour),MOD(pFinPick,1),pFinPick),pFinPick)", "=IF(ISNUMBER(pFinSilo),IF(INT(pFinSilo)=INT(pJour),MOD(pFinSilo,1),pFinSilo),pFinSilo)", "[<1]hh:mm;ddd hh:mm", big, 30),
         (AY + 3, "Livraisons à charger", "Prochaine échéance"),
         (AY + 4, f"=COUNTIFS({tday})", prochaine, None, mid, 22),
         (AY + 5, "dont pas encore prêtes", "En retard"),
@@ -1020,7 +1039,7 @@ def build():
     resume = (f'=COUNTIFS(PL_Date,INT($C$3))&" créneaux · "&SUM({rg(C_LIV)})&" livraisons · "'
               f'&IF(SUM({rg(C_LIV)})>0,FIXED(SUMIFS({PL["Prêtes"]},PL_Date,INT($C$3))/SUMIFS({PL["Livraisons"]},PL_Date,INT($C$3))*100,0)&" % prêtes","")'
               f'&" · picking "&FIXED(SUM({rg(C_CP)}),0)&" colis ("&FIXED(SUM({rg(C_HP)}),1)&" h) · SILO "&FIXED(SUM({rg(C_PS)}),0)&" pal ("&FIXED(SUM({rg(C_HS)}),1)&" h) à faire"'
-              f'&IF(INT($C$3)=TODAY()," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),"")'
+              f'&IF(INT($C$3)=INT(pJour)," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),"")'
               f'&IF(COUNTIFS(PL_Date,INT($C$3))>{NMAX},"  ({NMAX} premiers affichés, voir la feuille Planning)","")')
     ws.merge_cells(f"{fl(FC0 + 13)}3:{C_NL}3")
     x = ws[f"{fl(FC0 + 13)}3"]; x.value = resume; x.font = Font(name=FONT, size=11, bold=True, color=NAVY)
@@ -1281,11 +1300,11 @@ def build():
     cnt = lambda *c: f'COUNTIFS({rgp("POS")},">0"{"".join("," + a for a in c)})'
     ws.merge_cells(f"B5:{fl(PLAST)}5"); ws.row_dimensions[5].height = 22
     x = ws["B5"]
-    x.value = (f'=IF({cnt()}=0,"Aucune livraison pour ces filtres · "&COUNTIFS(L_Date_chargement,INT({DAY}))&" livraisons le "&TEXT({DAY},"dd/mm")&" dans la feuille Livraisons ("&(L_Nb-1)&" lignes en tout)",'
+    x.value = (f'=IF({cnt()}=0,"Aucune livraison pour ces filtres · "&COUNTIFS(L_Date_chargement,INT({DAY}))&" livraisons le "&{jtxt(DAY, False)}&" dans la feuille Livraisons ("&(L_Nb-1)&" lignes en tout)",'
                f'{cnt()}&" livraisons"&IF(ISNUMBER({K["POS"]}{RNp})," ({PD_N} premières affichées)","")'
                f'&" · "&{cnt(rgp("ST"), chr(34) + "Prête" + chr(34))}&" prêtes · "&{cnt(rgp("ST"), chr(34) + "En retard" + chr(34))}&" en retard"'
                f'&" · picking "&FIXED(SUM({rgp("CP")}),0)&" colis ("&FIXED(SUM({rgp("HP")}),1)&" h) · SILO "&FIXED(SUM({rgp("PS")}),0)'
-               f'&" pal ("&FIXED(SUM({rgp("HS")}),1)&" h) à faire"&IF(INT({DAY})=TODAY()," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)'
+               f'&" pal ("&FIXED(SUM({rgp("HS")}),1)&" h) à faire"&IF(INT({DAY})=INT(pJour)," · fin picking "&IF(ISNUMBER(pFinPick),TEXT(pFinPick,"hh:mm"),pFinPick)'
                f'&" · fin SILO "&IF(ISNUMBER(pFinSilo),TEXT(pFinSilo,"hh:mm"),pFinSilo),""))')
     x.font = Font(name=FONT, size=11, bold=True, color=NAVY); x.alignment = Alignment(vertical="center", indent=1)
     HH = 8
@@ -1628,7 +1647,7 @@ def write_zip(path, files):
 # ---------------------------------------------------------------- macros et boutons (.xlsm)
 BUTTONS = {
     # feuille : [(macro, texte, (col0, ligne0, col1, ligne1) en index 0, couleur)]
-    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (14, 0, 17, 1), "2F5D8A"),
+    "Tableau de bord": [("ToutActualiser", "▶  Tout actualiser", (16, 0, 19, 1), "2F5D8A"),
                         ("FiltreEntrepot", "☐ Entrepot", (5, 2, 7, 3), "DCE6F1", "Filtre Entrepot", "1F3A5F"),
                         ("FiltreMDD", "☐ MDD", (7, 2, 9, 3), "DCE6F1", "Filtre MDD", "1F3A5F"),
                         ("FiltreExport", "☐ Export", (9, 2, 13, 3), "DCE6F1", "Filtre Export", "1F3A5F"),
